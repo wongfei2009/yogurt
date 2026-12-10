@@ -51,6 +51,10 @@ electronFuses:
   enableNodeCliInspectArguments: false
   onlyLoadAppFromAsar: true
   enableEmbeddedAsarIntegrityValidation: true
+  # Setting the fuses (and the new UUID before them) changes the Mac executable, which breaks the signature its linker
+  # gave it: an Apple silicon Mac kills an app like that as it starts ("Code Signature Invalid"). This signs it ad hoc
+  # again, so a build without a certificate runs; a release's Developer ID signing then replaces it.
+  resetAdHocDarwinSignature: true
 # Mac gets its own executable UUID before signing; Linux gets its X11 launcher.
 afterPack: scripts/after-pack.cjs
 asarUnpack:
