@@ -32,11 +32,14 @@ test('the spoken language picker: English only by default, another language or A
     await page.getByTestId('spoken-chip').click()
     const menu = page.getByTestId('spoken-menu')
     await expect(menu).toBeVisible()
-    await expect(page.getByTestId('spoken-en')).toContainText('English only')
-    await expect(page.getByTestId('spoken-en')).toContainText('Highest quality')
+    await expect(page.getByTestId('spoken-en')).toHaveText('English')
     await expect(page.getByTestId('spoken-en')).toHaveAttribute('aria-checked', 'true')
     await expect(page.getByTestId('spoken-multi')).toContainText('Other language')
-    await expect(page.getByTestId('spoken-multi')).toContainText('99 languages supported')
+    // Japanese and Cantonese have choices of their own
+    await expect(page.getByTestId('spoken-ja')).toHaveText('Japanese')
+    await expect(page.getByTestId('spoken-yue')).toHaveText('Cantonese')
+    await expect(page.getByTestId('spoken-ja')).toHaveAttribute('aria-checked', 'false')
+    await expect(page.getByTestId('spoken-multi')).toContainText('100 languages supported')
     await expect(page.getByTestId('spoken-multi')).toHaveAttribute('title', /not in English/)
     await expect(page.getByTestId('spoken-multi-info')).toHaveCount(0)
 
@@ -54,7 +57,7 @@ test('the spoken language picker: English only by default, another language or A
     // Auto says what it does, on one line that fits
     await expect(page.getByTestId('spoken-auto-about')).toHaveText('Detects the language as it changes')
     expect(await page.getByTestId('spoken-auto-about').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
-    await expect(page.getByTestId('spoken-language')).toHaveCount(98)
+    await expect(page.getByTestId('spoken-language')).toHaveCount(97)
     await expect(page.getByTestId('spoken-language').first()).toHaveText('Afrikaans')
     expect(await page.getByTestId('spoken-languages').evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true)
     expect(await menu.evaluate((el) => { const r = el.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight })).toBe(true)
@@ -117,7 +120,7 @@ test('the spoken language picker: English only by default, another language or A
     await expect(german).toBeInViewport()
     await page.getByTestId('spoken-back').click()
     await page.getByTestId('spoken-en').click()
-    await expect(picker).toHaveText('English only')
+    await expect(picker).toHaveText('English')
     // English only is the default, so it is not written down
     await expect.poll(() => saved(a.userData)).toBeUndefined()
     await picker.click()
@@ -164,5 +167,23 @@ test('a language pinned: the interface\'s own comes first after Auto, and whispe
     // told Spanish from the next words: nothing guessed, nothing translated
     await expect.poll(async () => (await languages(app)).slice(told), { timeout: 30_000 }).toContain('es')
     expect((await languages(app)).slice(told)).not.toContain('auto')
+  } finally { await app.close() }
+})
+
+test('Japanese and Cantonese are picked straight from the menu, and are not in the list of other languages', async () => {
+  const { app, page, userData } = await launch()
+  try {
+    await page.locator('#workspace-actions').getByRole('button', { name: 'Record', exact: true }).click()
+    await expect(page.getByTestId('note-state')).toHaveAttribute('data-state', 'recording')
+    await page.getByTestId('note-transcript-toggle').click()
+    await page.getByTestId('spoken-chip').click()
+    await page.getByTestId('spoken-yue').click()
+    await expect(page.getByTestId('spoken-name')).toHaveText('Cantonese')
+    await expect.poll(() => saved(userData)).toBe('yue')
+    await page.getByTestId('spoken-chip').click()
+    await expect(page.getByTestId('spoken-yue')).toHaveAttribute('aria-checked', 'true')
+    await expect(page.getByTestId('spoken-multi')).toHaveAttribute('aria-checked', 'false')
+    await page.getByTestId('spoken-multi').click()
+    await expect(page.locator('[data-testid="spoken-language"][data-code="ja"], [data-testid="spoken-language"][data-code="yue"]')).toHaveCount(0)
   } finally { await app.close() }
 })

@@ -20,7 +20,7 @@ test('dictation is off until turned on, keeps the shortcut picked, and lists wha
     const toggle = page.getByTestId('dictation-toggle')
     await expect(toggle).toHaveAttribute('aria-checked', 'false')
     // the spoken language is here too, the same setting meetings use
-    await expect(page.getByTestId('dictation-settings').getByTestId('settings-spoken')).toHaveText('English only')
+    await expect(page.getByTestId('dictation-settings').getByTestId('settings-spoken')).toHaveText('English')
     // greyed out with the rest while dictation is off
     await expect(page.getByTestId('dictation-settings').getByTestId('settings-spoken')).toBeDisabled()
     await expect(page.getByTestId('dictation-settings').getByTestId('jargon-input')).toBeDisabled()

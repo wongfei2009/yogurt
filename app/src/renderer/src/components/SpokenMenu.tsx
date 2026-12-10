@@ -18,6 +18,9 @@ export function useSpoken(): readonly [Spoken | undefined, (v: Spoken) => void] 
   return [spoken, (v) => { setSpoken(v); void window.yogurt.settings.setSpoken(v).catch(() => {}) }]
 }
 
+/** languages with a choice of their own beside English only (each has its own fast model on a Mac: asr/crisp.ts) */
+const FEATURED: readonly Spoken[] = ['ja', 'yue']
+
 /** The spoken language beside the transcript tools. */
 export const SpokenMenu = () => <SpokenPicker state={useSpoken()} />
 
@@ -40,7 +43,8 @@ export function SpokenPicker({ state: [spoken, pick], settings = false, disabled
   const menu = useRef<HTMLDivElement>(null)
   const button = useRef<HTMLButtonElement>(null)
   const ui = language()
-  const languages = useMemo(() => pickableLanguages(ui), [ui])
+  // Japanese and Cantonese are choices of their own above, so not in the list too
+  const languages = useMemo(() => pickableLanguages(ui).filter((l) => !FEATURED.includes(l.code)), [ui])
   const rows: Array<{ code: Spoken; name: string }> = [{ code: 'multi', name: t('Auto') }, ...languages]
 
   useEffect(() => {
@@ -90,7 +94,7 @@ export function SpokenPicker({ state: [spoken, pick], settings = false, disabled
 
   if (!spoken) return null
   const picked = spoken === 'multi' ? t('Auto') : spokenLanguageName(spoken, ui)
-  const name = spoken === 'en' ? (settings ? t('English only') : t('English')) : picked
+  const name = spoken === 'en' ? t('English') : picked
   const row = 'workspace-menu-row'
   const tick = (on: boolean) => <Check size={15} aria-hidden="true" className={`ms-auto shrink-0 ${on ? '' : 'invisible'}`} />
   const about = t('Yogurt listens for the language being spoken. Pick it for meetings that are not in English.')
@@ -114,22 +118,25 @@ export function SpokenPicker({ state: [spoken, pick], settings = false, disabled
         <div ref={mountMenu} data-testid="spoken-menu" {...presence.props} data-anchor={anchor} role="menu" aria-label={t('Spoken language')} onKeyDown={onKey}
           className="menu-entry workspace-menu">
           <button role="menuitemradio" aria-checked={spoken === 'en'} data-testid="spoken-en" onClick={() => choose('en')} className={row}>
-            <span className="flex min-w-0 flex-col">
-              <span>{t('English only')}</span>
-              <span className="text-xs text-muted">{t('Highest quality')}</span>
-            </span>
+            <span>{t('English')}</span>
             {tick(spoken === 'en')}
           </button>
-          <button role="menuitemradio" aria-checked={spoken !== 'en'} aria-haspopup="listbox" data-testid="spoken-multi" title={about} onClick={list} className={`group ${row}`}>
+          {FEATURED.map((code) => (
+            <button key={code} role="menuitemradio" aria-checked={spoken === code} data-testid={`spoken-${code}`} onClick={() => choose(code)} className={row}>
+              <span>{spokenLanguageName(code, ui)}</span>
+              {tick(spoken === code)}
+            </button>
+          ))}
+          <button role="menuitemradio" aria-checked={spoken !== 'en' && !FEATURED.includes(spoken)} aria-haspopup="listbox" data-testid="spoken-multi" title={about} onClick={list} className={`group ${row}`}>
             <span className="flex min-w-0 flex-col">
               <span>{t('Other language')}</span>
               <span className="flex items-center gap-1.5 text-xs text-muted">
-                {spoken === 'en' ? t('{count} languages supported', { count: WHISPER_LANGUAGES }) : <span data-testid="spoken-picked" className="truncate">{picked}</span>}
+                {spoken === 'en' || FEATURED.includes(spoken) ? t('{count} languages supported', { count: WHISPER_LANGUAGES }) : <span data-testid="spoken-picked" className="truncate">{picked}</span>}
               </span>
             </span>
             {/* one mark at the row's end: the tick when it is picked, which turns into the arrow while the row is pointed at or focused */}
             <span className="ms-auto grid shrink-0 place-items-center *:col-start-1 *:row-start-1">
-              <Check size={15} aria-hidden="true" className={`group-hover:opacity-0 group-focus-visible:opacity-0 ${spoken !== 'en' ? '' : 'invisible'}`} />
+              <Check size={15} aria-hidden="true" className={`group-hover:opacity-0 group-focus-visible:opacity-0 ${spoken !== 'en' && !FEATURED.includes(spoken) ? '' : 'invisible'}`} />
               <ChevronRight size={15} aria-hidden="true" className="text-muted opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 rtl:-scale-x-100" />
             </span>
           </button>
