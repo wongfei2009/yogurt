@@ -170,7 +170,7 @@ export function hookPreferences(d: { file: string; permissions: Permissions; ask
     updateSettings(d.file, { recordingReminder: on ? undefined : false })
   })
   ipcMain.handle('settings:recording-credit', (_e, on: unknown) => {
-    if (typeof on === 'boolean') updateSettings(d.file, { includeRecordingCredit: on ? undefined : false })
+    if (typeof on === 'boolean') updateSettings(d.file, { includeRecordingCredit: on ? true : undefined })
   })
   // Settings → Beta: only the features there are, each off unless turned on (nothing is stored for off)
   ipcMain.handle('settings:beta', (_e, key: unknown, on: unknown) => {

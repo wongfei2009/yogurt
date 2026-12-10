@@ -155,7 +155,7 @@ function headLines(meeting: Pick<Meeting, 'title' | 'startedAt' | 'attendees'>, 
 export const withHead = (meeting: Pick<Meeting, 'title' | 'startedAt' | 'attendees'>, md: string): string => `${headLines(meeting, false).join('\n')}\n\n${md}`
 
 /** The Markdown file: title, date and a link to Yogurt, people, a line of its own when given (links to the recording), the notes (and the person's own under them when given), then the transcript with names */
-export function toMarkdownFile(meeting: Meeting, notes: string, segments: Segment[], includeCredit = true, myNotes = '', line = ''): string {
+export function toMarkdownFile(meeting: Meeting, notes: string, segments: Segment[], includeCredit = false, myNotes = '', line = ''): string {
   const head = headLines(meeting, includeCredit)
   if (line) head.push('', line)
   const body = notes.replace(/<\/?mine>/g, '').trim()

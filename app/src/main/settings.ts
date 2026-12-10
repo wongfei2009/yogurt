@@ -72,7 +72,7 @@ export type Settings = { theme?: 'light' | 'dark'; language?: string; /** what t
   /** beta (shared/beta.ts): after a meeting the speakers are told apart by voice (voices/); off unless turned on */
   tellSpeakersApart?: boolean
   /** Beta Ask, off unless enabled in Settings. */
-  /** Credit on copied summaries and saved Markdown; on unless turned off. */
+  /** Credit on copied summaries and saved Markdown; off unless turned on. */
   includeRecordingCredit?: boolean
   /** keep audio after its transcript and summary are saved; on unless turned off */
   keepRecordings?: boolean
@@ -124,7 +124,7 @@ export const meetingRemindersSetting = (s: Settings): MeetingReminders =>
   s.meetingReminders === 'off' || s.meetingReminders === 'on-call' || s.meetingReminders === 'before-calendar'
     ? s.meetingReminders : s.detectMeetingsAutomatically === false ? 'off' : 'on-call'
 export const detectsMeetings = (s: Settings): boolean => meetingRemindersSetting(s) !== 'off'
-export const includesRecordingCredit = (s: Settings): boolean => s.includeRecordingCredit !== false
+export const includesRecordingCredit = (s: Settings): boolean => s.includeRecordingCredit === true
 /** "Tell speakers apart", in Settings → Beta: off unless the person turned it on */
 export const tellsSpeakersApart = (s: Settings): boolean => betaOn(s, 'tellSpeakersApart')
 export const recordingReminderOn = (s: Settings): boolean => s.recordingReminder !== false

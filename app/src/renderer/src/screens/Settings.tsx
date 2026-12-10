@@ -342,7 +342,7 @@ export function Settings({ revision = 0, indexing = false, focus, shortcuts }: {
                 <label htmlFor="recording-credit" className="settings-label">{t('Add “{credit}”', { credit: t('Recorded with {app}', { app: 'Yogurt' }) })}</label>
                 <p id="recording-credit-description" className="settings-description">{t('On copied summaries and saved Markdown files.')}</p>
               </div>
-              <SettingsToggle id="recording-credit" role="switch" aria-checked={prefs?.includeRecordingCredit ?? true} aria-describedby="recording-credit-description"
+              <SettingsToggle id="recording-credit" role="switch" aria-checked={prefs?.includeRecordingCredit ?? false} aria-describedby="recording-credit-description"
                 disabled={!prefs} className="settings-toggle" onClick={() => {
                   if (!prefs) return
                   const on = !prefs.includeRecordingCredit

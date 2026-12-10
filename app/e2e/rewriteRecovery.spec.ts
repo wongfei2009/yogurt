@@ -53,7 +53,7 @@ test('a failed rewrite keeps the previous edited Enhanced note visible, copyable
     // the meeting's title and date head the copy; the kept note follows
     const meeting = (await page.evaluate(id => window.yogurt.meetings.get(id), id))!
     const when = new Date(meeting.startedAt).toLocaleString('en', { dateStyle: 'long', timeStyle: 'short' })
-    expect(await app.evaluate(() => (globalThis as unknown as { __copied: string }).__copied)).toBe(`${meeting.title}\n\n${when}\n\n${prior}\n\nRecorded with Yogurt · yogurt.so`)
+    expect(await app.evaluate(() => (globalThis as unknown as { __copied: string }).__copied)).toBe(`${meeting.title}\n\n${when}\n\n${prior}`)
     await page.getByTestId('share-button').click()
     await page.getByTestId('share-export').click()
     await expect(page.getByTestId('share-said')).toHaveText('Saved')
