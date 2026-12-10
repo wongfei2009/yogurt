@@ -343,6 +343,7 @@ const api: YogurtApi = {
     setTheme: (v) => ipcRenderer.invoke('settings:theme', v),
     setShowInMenuBar: (on) => ipcRenderer.invoke('settings:menu-bar', on),
     setShowNextMeeting: (on) => ipcRenderer.invoke('settings:next-meeting', on),
+    setCalendar: (on) => ipcRenderer.invoke('settings:calendar', on),
     setRecordingIndicator: (value) => ipcRenderer.invoke('settings:recording-indicator', value),
     onNotchAvailable: (cb) => {
       const on = (_e: unknown, available: boolean) => cb(available)

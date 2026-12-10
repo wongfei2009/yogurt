@@ -35,7 +35,16 @@ export function WorkspaceAgenda({ open, agendaJump, makeRoomForAgenda, revision 
     if (r.error === 'gone') setCalendarRevision((revision) => revision + 1)
     toasts.add({ id: 'home-message', data: { testId: 'home-message' }, title: r.error === 'gone' ? t('That meeting is no longer on your calendar.') : t("Yogurt couldn't start the notes. Try again in a moment.") })
   }
-  const calendar = window.yogurt.capabilities.calendar
+  // This fork: Settings → Connections → Calendar can turn the agenda off
+  const [calendarOn, setCalendarOn] = useState(true)
+  useEffect(() => {
+    let active = true
+    const read = () => { void window.yogurt.settings?.get().then(p => { if (active) setCalendarOn(p.calendar !== false) }).catch(() => {}) }
+    read()
+    const off = window.yogurt.calendar?.onChange?.(read)
+    return () => { active = false; off?.() }
+  }, [])
+  const calendar = window.yogurt.capabilities.calendar && calendarOn
   const [agendaOpen, setAgendaOpen] = useState(readAgendaOpen)
   const [agendaMotion, setAgendaMotion] = useState(false)
   const [toolbar, setToolbar] = useState<HTMLElement | null>(null)

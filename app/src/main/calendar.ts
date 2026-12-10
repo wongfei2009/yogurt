@@ -106,7 +106,12 @@ export const systemCalendarStatus = (): CalendarStatus => (links && !alongside ?
 /** with links alongside, a connected link is a calendar even while the Mac's own one isn't allowed */
 const overall = (mac: CalendarStatus): CalendarStatus => (links && mac !== 'granted' && links.status() === 'granted' ? 'granted' : mac)
 
+/** Settings → Connections → Calendar off: Yogurt reads no calendar, as on a computer without one */
+let turnedOff = false
+export const setCalendarTurnedOff = (off: boolean) => { turnedOff = off }
+
 export async function refreshCalendarStatus(o: { fresh?: boolean } = {}): Promise<CalendarStatus> {
+  if (turnedOff) return status = 'unsupported'
   if (links && !alongside) return status = links.status()
   if (o.fresh) forget()
   if (!supported) macStatus = 'unsupported'
@@ -117,6 +122,7 @@ export async function refreshCalendarStatus(o: { fresh?: boolean } = {}): Promis
 }
 /** Asks once with the system's own prompt */
 export async function requestCalendarAccess(): Promise<CalendarStatus> {
+  if (turnedOff) return status = 'unsupported'
   // a link has no prompt: it is connected when one is pasted (Settings or the first run)
   if (links && !alongside) return status = links.status()
   if (!supported) macStatus = 'unsupported'

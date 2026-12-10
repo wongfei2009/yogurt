@@ -377,7 +377,18 @@ export function Settings({ revision = 0, indexing = false, focus, shortcuts }: {
         </>)}
         {page('dictation', () => <DictationSettings />)}
         {page('connections', () => <>
-          {window.yogurt.capabilities.calendar && <CalendarSettings connect={focus === 'calendar'} access={perms?.calendar} onAccessChanged={reload} />}
+          {window.yogurt.capabilities.calendar && <div className="settings-group"><LoadingContent pending={!prefs}>
+            <div className="settings-row">
+              <div className="settings-row-copy">
+                <p className="settings-label">{t('Calendar')}</p>
+                <p className="settings-description">{t('Show your agenda, meeting reminders and the next meeting.')}</p>
+              </div>
+              <SettingsToggle data-testid="calendar-toggle" disabled={!prefs} role="switch" aria-checked={prefs?.calendar !== false} aria-label={t('Calendar')}
+                onClick={() => { if (!prefs) return; const on = prefs.calendar === false; return general.save(async () => { await window.yogurt.settings.setCalendar(on); setPrefs(p => p && { ...p, calendar: on }) }, 'calendar-retry') }}
+                className="settings-toggle"><span className="settings-toggle-knob" /></SettingsToggle>
+            </div>
+          </LoadingContent></div>}
+          {window.yogurt.capabilities.calendar && prefs?.calendar !== false && <CalendarSettings connect={focus === 'calendar'} access={perms?.calendar} onAccessChanged={reload} />}
           <AiApps />
 
           {onMac() && <PhoneSettings />}
