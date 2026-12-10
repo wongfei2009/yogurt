@@ -25,6 +25,7 @@ export function Ask({ id, recording, anchor, onSource }: { id: string; recording
   const animations = useRef<Animation[]>([])
   const animateOpen = useRef(false)
   const closing = useRef(false)
+  const opening = useRef(false)
   useEffect(() => { setOpen(false); setConversationId(undefined); setError(false); closing.current = false }, [id])
   useLayoutEffect(() => { if (!open) setToastDialog(null) }, [open, id])
   useEffect(() => {
@@ -142,13 +143,16 @@ export function Ask({ id, recording, anchor, onSource }: { id: string; recording
     </div>
   </dialog>
   return <>
-    <button id="meeting-ask" ref={trigger} data-testid="chat-open" className="workspace-button chat-trigger" type="button" aria-expanded={open} aria-controls="meeting-chat"
+    <button id="meeting-ask" ref={trigger} data-testid="chat-open" className="workspace-button chat-trigger" type="button"
       title={onMac() ? t('Ask Yogurt (⌘J)') : `${t('Ask Yogurt')} (${keys('⌘J')})`} onClick={() => {
         if (open && !closing.current) { close(); return }
-        // Programmatic and pointer opens share the same anchored motion.
-        if (closing.current) { closing.current = false; morph(true) }
-        animateOpen.current = true; setError(false); setOpen(true)
-        panel.current?.querySelector('textarea')?.focus({ preventScroll: true })
+        // This fork opens the meeting's conversation on the full Ask page; the panel is only the fallback if that fails.
+        if (!opening.current) {
+          opening.current = true
+          void window.yogurt.conversations.current([{ kind: 'meeting', id }]).then(cid => {
+            rememberScrollPositions(); window.yogurt.nav.go(`/chat/${cid}`)
+          }).catch(() => { animateOpen.current = true; setError(false); setOpen(true) }).finally(() => { opening.current = false })
+        }
       }}><AskBubble className="flex-none" size={16} aria-hidden="true" /><span>{t('Ask Yogurt')}</span><kbd aria-hidden="true">{keys('⌘J')}</kbd></button>
     {anchor && createPortal(conversation, anchor)}
   </>

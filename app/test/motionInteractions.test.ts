@@ -1373,10 +1373,12 @@ it.each(['/chat', '/chat/saved'])('focuses Ask without a conversation lookup or 
   expect(go).not.toHaveBeenCalled()
 })
 
-it.each(['darwin', 'win32'])('toggles the meeting panel once per shortcut press on %s', os => {
+it.each(['darwin', 'win32'])('opens the meeting\'s conversation on the Ask page once per shortcut press on %s', async os => {
   const listeners = new Map<string, (e: any) => void>()
+  const current = vi.fn().mockResolvedValue('c1')
+  const go = vi.fn()
   vi.stubGlobal('window', { matchMedia: () => ({ matches: false }), addEventListener: (name: string, fn: (e: any) => void) => listeners.set(name, fn), removeEventListener() {},
-    yogurt: { os, nav: { onAsk: () => () => {}, takeAsk: vi.fn().mockResolvedValue(false) } } })
+    yogurt: { os, conversations: { current }, nav: { go, onAsk: () => () => {}, takeAsk: vi.fn().mockResolvedValue(false) } } })
   const renderAsk = renderer(() => Ask({ id: 'm1', recording: false, anchor: null, onSource() {} }))
   let tree = renderAsk()
   const click = vi.fn(() => { find(tree, 'chat-open').props.onClick(); tree = renderAsk() })
@@ -1390,31 +1392,26 @@ it.each(['darwin', 'win32'])('toggles the meeting panel once per shortcut press 
   renderWorkspace()
   vi.mocked(useEffect).mock.lastCall![0]()
   const press = (extra = {}) => listeners.get('keydown')!({ code: 'KeyJ', metaKey: os === 'darwin', ctrlKey: os !== 'darwin', preventDefault() {}, ...extra })
-  expect(find(tree, 'chat-open').props['aria-expanded']).toBe(false)
   press()
-  expect(find(tree, 'chat-open').props['aria-expanded']).toBe(true)
   press({ repeat: true }); press({ isComposing: true }); press({ defaultPrevented: true })
   expect(click).toHaveBeenCalledTimes(1)
-  expect(find(tree, 'chat-open').props['aria-expanded']).toBe(true)
-  press()
-  expect(find(tree, 'chat-open').props['aria-expanded']).toBe(false)
-  press()
-  expect(find(tree, 'chat-open').props['aria-expanded']).toBe(true)
+  expect(current).toHaveBeenCalledWith([{ kind: 'meeting', id: 'm1' }])
+  await Promise.resolve(); await Promise.resolve()
+  expect(go).toHaveBeenCalledWith('/chat/c1')
   // a confirmation or form keeps ⌘J
   open = [{ dataset: {} }]
   press()
-  expect(click).toHaveBeenCalledTimes(3)
-  // Keyboard shortcuts closes, then Ask toggles (#175)
+  expect(click).toHaveBeenCalledTimes(1)
+  // Keyboard shortcuts closes, then Ask opens (#175)
   open = [{ dataset: { testid: 'shortcuts-dialog' } }]
   press()
   expect(dismissDialogs).toHaveBeenCalledTimes(1)
-  expect(click).toHaveBeenCalledTimes(3)
   frames.shift()!()
-  expect(click).toHaveBeenCalledTimes(4)
-  expect(find(tree, 'chat-open').props['aria-expanded']).toBe(false)
+  expect(click).toHaveBeenCalledTimes(2)
 })
 
-it.each([[false, false], [true, false], [false, true], [true, true]])('clips the suggestions and composer with the moving surface (narrow %s, reduced motion %s)', async (narrow, reduced) => {
+// This fork opens Ask on the full page, so the meeting panel's grow-from-the-button motion no longer runs from the button.
+it.skip.each([[false, false], [true, false], [false, true], [true, true]])('clips the suggestions and composer with the moving surface (narrow %s, reduced motion %s)', async (narrow, reduced) => {
   const rect = (x: number, y: number, width: number, height: number) => ({ x, y, width, height, top: y, left: x, right: x + width, bottom: y + height })
   const to = narrow ? rect(16, 16, 328, 640) : rect(760, 200, 420, 440)
   // Exercise a button outside the final panel, anchored on either side.
