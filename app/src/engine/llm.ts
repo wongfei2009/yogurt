@@ -98,8 +98,8 @@ export function createLlm(o: { platform?: string; log?: EngineLog } = {}) {
             continue
           }
           try {
-            // a chunk is about 300 words: well inside the model's own 2,048 tokens
-            const context = await model.createEmbeddingContext({ contextSize: Math.min(2048, model.trainContextSize), ...threads(used) })
+            // a chunk is about 300 words, well inside 4,096 tokens; so is the longest text sent (6,000 characters), even in Chinese or Japanese
+            const context = await model.createEmbeddingContext({ contextSize: Math.min(4096, model.trainContextSize), ...threads(used) })
             // the card can run out only as it first computes (#165)
             try { await context.getEmbeddingFor('Hello') } catch (e) { await context.dispose(); throw e }
             embedder = { path: modelPath, model, context }

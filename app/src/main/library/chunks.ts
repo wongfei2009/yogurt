@@ -9,11 +9,19 @@ import { transcriptText } from '../notes/enhance'
  * chunk reads like the transcript the notes model knows ("Name: …" lines).
  */
 export const CHUNK_WORDS = 300
+/** how chunks are cut: a new value cuts every meeting again (and so embeds it again) */
+export const CHUNKS_VERSION = 2
 
 export type Chunk = { startMs: number; endMs: number; text: string; speakers: string[] }
 
 const who = (s: Segment) => (s.speaker === AUDIO_SPEAKER ? 'Audio' : s.track === 'me' ? micVoice(s) ?? 'You' : s.speaker || 'Them')
-const count = (s: string) => s.split(/\s+/).filter(Boolean).length
+/** scripts written without spaces between words: each of their characters is half a word (about what one says) */
+const UNSPACED = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/gu
+/** a line's length in words, so a Japanese or Cantonese chunk is about as long as an English one, not a whole line per word */
+export const count = (s: string) => {
+  const unspaced = s.match(UNSPACED)?.length ?? 0
+  return s.replace(UNSPACED, ' ').split(/\s+/).filter(Boolean).length + unspaced / 2
+}
 
 /** segments: the meeting's visible lines, in order (hidden echo lines are left out by the store) */
 export function chunkTranscript(segments: Segment[]): Chunk[] {

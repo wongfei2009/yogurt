@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -37,6 +37,20 @@ describe('the library index', () => {
     lib.setChunks(a.id, lib.stale()[0].signature, [], [])
     s.updateMeeting(a.id, { title: 'Pricing call' })
     expect(lib.stale().map((x) => x.meetingId)).toEqual([a.id])
+  })
+
+  it('cuts every meeting again when the way chunks are cut changes', async () => {
+    const { s, lib } = fresh()
+    const a = meeting(s, 'Pricing')
+    s.addSegments([{ meetingId: a.id, track: 'me', startMs: 0, endMs: 900, text: 'The price is 20 dollars', speaker: null }])
+    lib.setChunks(a.id, lib.stale()[0].signature, [], [chunk(0, 'You: The price is 20 dollars')])
+    expect(lib.stale()).toEqual([])
+    vi.resetModules()
+    vi.doMock('../src/main/library/chunks', async (real) => ({ ...(await real<object>()), CHUNKS_VERSION: -1 }))
+    try {
+      const { Library: Next } = await import('../src/main/library/store')
+      expect(new Next(s.db).stale().map((x) => x.meetingId)).toEqual([a.id])
+    } finally { vi.doUnmock('../src/main/library/chunks'); vi.resetModules() }
   })
 
   it('keeps vectors per chunk and per model; new chunks for a meeting drop its old ones', () => {

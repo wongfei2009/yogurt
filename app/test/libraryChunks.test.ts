@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { chunkTranscript, CHUNK_WORDS } from '../src/main/library/chunks'
+import { chunkTranscript, CHUNK_WORDS, count } from '../src/main/library/chunks'
 import type { Segment } from '../src/main/store'
 
 let next = 1
@@ -36,6 +36,26 @@ describe('cutting a transcript into chunks', () => {
     expect(c.length).toBeGreaterThan(2)
     for (const x of c) expect(x.text.startsWith('Ann Lee: ')).toBe(true)
     expect(c.map((x) => x.speakers)).toEqual(c.map(() => ['Ann Lee']))
+  })
+
+  it('counts Chinese, Japanese and Thai by the character, not a whole line as one word', () => {
+    expect(count('the price is 20 dollars')).toBe(5)
+    expect(count('支付功能過唔到保安審查')).toBe(5.5)
+    expect(count('来期の予算を削減します')).toBe(5.5)
+    expect(count('ราคาสินค้า')).toBe(5)
+    // mixed: words between the characters still count as words
+    expect(count('我哋用 Zoom 開會')).toBe(3.5)
+    expect(count('한국어는 띄어쓰기를 합니다')).toBe(3)
+  })
+
+  it('cuts a Cantonese meeting into chunks of a few hundred characters, well inside what the search model reads', () => {
+    const turn = '支付功能過唔到保安審查，所以產品發佈要延遲到三月先得。'
+    const segs = Array.from({ length: 200 }, (_, i) => line(i % 2 ? 'them' : 'me', i * 5_000, turn))
+    const c = chunkTranscript(segs)
+    expect(c.length).toBeGreaterThan(5)
+    // one line was one word before, so all 200 fit in a single chunk of over 5,000 characters
+    for (const x of c) expect(x.text.length).toBeLessThan(1_000)
+    expect(c.map((x) => x.text).join('\n').split('\n')).toHaveLength(200)
   })
 
   it('has no chunks for a meeting with no lines', () => {

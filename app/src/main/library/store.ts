@@ -2,7 +2,7 @@ import { attachContext, chipScope, contextKey, type ContextChip, type ContextTar
 import { resolvePeople } from '../people'
 import type { DatabaseSync } from 'node:sqlite'
 import { createHash, randomUUID } from 'node:crypto'
-import type { Chunk } from './chunks'
+import { CHUNKS_VERSION, type Chunk } from './chunks'
 import type { AgentStep } from '../../shared/askAgent'
 import type { LibrarySource } from '../../shared/types'
 
@@ -82,7 +82,7 @@ export class Library {
 
   /**
    * Finished meetings whose chunks are missing or were made from something else: their lines (shown ones), title or
-   * people changed since. The signature is a hash of all that, so the check is one query, however many meetings.
+   * people changed since, or the way chunks are cut. The signature is a hash of all that, so the check is one query, however many meetings.
    */
   stale(): Array<{ meetingId: string; signature: string }> {
     const rows = this.db.prepare(`SELECT m.id AS id, m.title AS title, m.attendees AS attendees, count(s.id) AS n, coalesce(sum(length(s.text)), 0) AS len,
@@ -90,7 +90,7 @@ export class Library {
       FROM meetings m LEFT JOIN segments s ON s.meeting_id = m.id AND s.hidden = 0 LEFT JOIN library_sources ls ON ls.meeting_id = m.id
       WHERE m.state IN ('done', 'stopped') AND m.trashed_at IS NULL GROUP BY m.id ORDER BY m.started_at DESC`).all() as Row[]
     return rows.flatMap((r) => {
-      const signature = createHash('sha1').update(`${r.n}:${r.len}:${r.st}:${r.sp}:${r.title}:${JSON.stringify(resolvePeople(this.db, JSON.parse(String(r.attendees))))}`).digest('hex')
+      const signature = createHash('sha1').update(`${CHUNKS_VERSION}:${r.n}:${r.len}:${r.st}:${r.sp}:${r.title}:${JSON.stringify(resolvePeople(this.db, JSON.parse(String(r.attendees))))}`).digest('hex')
       return r.have === signature ? [] : [{ meetingId: String(r.id), signature }]
     })
   }
