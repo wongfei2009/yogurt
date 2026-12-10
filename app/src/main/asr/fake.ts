@@ -18,7 +18,7 @@ const SAYS = {
   ],
 } as const
 
-export async function fakeTranscribe(c: Chunk, o?: { partial?: boolean }, prompt = '', language?: string, engine: 'parakeet' | 'whisper' = 'whisper'): Promise<Line[]> {
+export async function fakeTranscribe(c: Chunk, o?: { partial?: boolean }, prompt = '', language?: string, engine: string = 'whisper'): Promise<Line[]> {
   // Parakeet takes no prompt: only whisper is given the meeting's names and jargon
   if (engine === 'whisper') fakePrompts.whisper.push(prompt)
   fakePrompts.languages.push(language ?? 'auto')

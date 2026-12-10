@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { WHISPER_LANGUAGES, pickableLanguages, spokenLanguageName, spokenOf, whisperLanguage, type Spoken } from '../src/shared/spoken'
+import { WHISPER_LANGUAGES, pickableLanguages, spokenLanguageName, spokenOf, whisperLanguage, whisperTold, type Spoken } from '../src/shared/spoken'
 import { loadSettings, spokenSetting, updateSettings } from '../src/main/settings'
 
 describe('the spoken language setting', () => {
@@ -19,14 +19,22 @@ describe('the spoken language setting', () => {
     expect(spokenOf('haw')).toBe('haw')
     expect(spokenOf('es-ES')).toBe('en')
     expect(spokenSetting({ spoken: 'es' })).toBe('es')
-    expect(WHISPER_LANGUAGES).toBe(99)
+    expect(WHISPER_LANGUAGES).toBe(100)
+  })
+  it('can be Cantonese, which whisper itself is told as Chinese', () => {
+    expect(spokenOf('yue')).toBe('yue')
+    expect(whisperLanguage('yue')).toBe('yue')
+    expect(whisperTold('yue')).toBe('zh')
+    expect(whisperTold('ja')).toBe('ja')
+    expect(spokenLanguageName('yue', 'en')).toBe('Cantonese')
+    expect(pickableLanguages('en').map((l) => l.code)).toContain('yue')
   })
   it('names the languages in the interface\'s language, its own first and the rest sorted, English left to English only', () => {
     expect(spokenLanguageName('es', 'es')).toBe('Español')
     expect(spokenLanguageName('de', 'es')).toBe('Alemán')
     expect(spokenLanguageName('es', 'en')).toBe('Spanish')
     const list = pickableLanguages('es')
-    expect(list).toHaveLength(98)
+    expect(list).toHaveLength(99)
     expect(list.map((l) => l.code)).not.toContain('en')
     expect(list[0]).toEqual({ code: 'es', name: 'Español' })
     const rest = list.slice(1).map((l) => l.name)

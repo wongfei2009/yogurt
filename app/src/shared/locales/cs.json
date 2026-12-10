@@ -1086,5 +1086,7 @@
   "Starts with call": "Začne s hovorem",
   "Don't start automatically": "Nespouštět automaticky",
   "Calendar changed. Start manually.": "Událost se změnila. Spusťte ručně.",
-  "Couldn't start automatically.": "Automatické spuštění selhalo."
+  "Couldn't start automatically.": "Automatické spuštění selhalo.",
+  "Transcribes English and Japanese.": "Přepisuje angličtinu a japonštinu.",
+  "Transcribes Cantonese.": "Přepisuje kantonštinu."
 }

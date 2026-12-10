@@ -1064,5 +1064,7 @@
   "Starts with call": "Începe odată cu apelul",
   "Don't start automatically": "Nu porni automat",
   "Calendar changed. Start manually.": "Evenimentul s-a schimbat. Pornește manual.",
-  "Couldn't start automatically.": "Pornirea automată a eșuat."
+  "Couldn't start automatically.": "Pornirea automată a eșuat.",
+  "Transcribes English and Japanese.": "Transcrie engleza și japoneza.",
+  "Transcribes Cantonese.": "Transcrie cantoneza."
 }

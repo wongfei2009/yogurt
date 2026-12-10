@@ -1045,5 +1045,7 @@
   "Starts with call": "Startet mit Anruf",
   "Don't start automatically": "Nicht automatisch starten",
   "Calendar changed. Start manually.": "Termin geändert. Manuell starten.",
-  "Couldn't start automatically.": "Autostart fehlgeschlagen."
+  "Couldn't start automatically.": "Autostart fehlgeschlagen.",
+  "Transcribes English and Japanese.": "Transkribiert Englisch und Japanisch.",
+  "Transcribes Cantonese.": "Transkribiert Kantonesisch."
 }

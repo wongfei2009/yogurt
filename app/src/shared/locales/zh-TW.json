@@ -988,5 +988,7 @@
   "Starts with call": "隨通話開始",
   "Don't start automatically": "不要自動開始",
   "Calendar changed. Start manually.": "行程已變更，請手動開始。",
-  "Couldn't start automatically.": "自動開始失敗。"
+  "Couldn't start automatically.": "自動開始失敗。",
+  "Transcribes English and Japanese.": "轉寫英文和日文。",
+  "Transcribes Cantonese.": "轉寫粵語。"
 }

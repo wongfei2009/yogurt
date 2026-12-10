@@ -26,6 +26,8 @@ export type Settings = { theme?: 'light' | 'dark'; language?: string; /** what t
   notesUpgradeSkipped?: boolean
   /** no screen sets this: "whisper" turns Parakeet off and transcribes as before it existed (also YOGURT_ASR=whisper) */
   asr?: string
+  /** no screen sets this: "off" turns Transcribe Nano and Qwen3-ASR off, so Parakeet and whisper read as before (also YOGURT_CRISP=off) */
+  crisp?: string
   /** a meeting was in a language Parakeet doesn't cover: the bigger whisper for this computer is kept (and fetched where it is missing) */
   asrWhisperWanted?: boolean
   /** meetings the small whisper read while the bigger one was still downloading: read again from their recordings once it is in (asr/reread.ts) */

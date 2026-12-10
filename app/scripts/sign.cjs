@@ -8,6 +8,7 @@ const HELPERS = {
   'yogurt-mac': 'entitlements.mac-helper.plist',
   'whisper-server': 'entitlements.none.plist',
   'parakeet-server': 'entitlements.none.plist',
+  crispasr: 'entitlements.none.plist',
   'yogurt-mcp': 'entitlements.none.plist',
 }
 

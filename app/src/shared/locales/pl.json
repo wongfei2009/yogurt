@@ -1091,5 +1091,7 @@
   "Starts with call": "Rozpocznie się z rozmową",
   "Don't start automatically": "Nie uruchamiaj automatycznie",
   "Calendar changed. Start manually.": "Wydarzenie zmieniono. Uruchom ręcznie.",
-  "Couldn't start automatically.": "Automatyczne uruchomienie nie powiodło się."
+  "Couldn't start automatically.": "Automatyczne uruchomienie nie powiodło się.",
+  "Transcribes English and Japanese.": "Transkrybuje angielski i japoński.",
+  "Transcribes Cantonese.": "Transkrybuje kantoński."
 }

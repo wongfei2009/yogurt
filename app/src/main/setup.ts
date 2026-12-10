@@ -7,6 +7,7 @@ import type { SetupState } from '../shared/types'
 import { t } from '../shared/i18n'
 import { tooSlow, tooWeak } from './localCheck'
 import type { Spoken } from '../shared/spoken'
+import { CRISP_ENGINES, type CrispEngine } from './asr/crisp'
 
 /** What the speed check found on one computer (speedKey): the model kept (null: none keeps up) and each one's time over the clip's length */
 export type SpeedResult = { key: string; model: string | null; rtf: Record<string, number | null>; at: number; /** whisper had to leave the graphics card while it was timed */ gpuOff?: boolean
@@ -42,6 +43,17 @@ export type SetupDeps = {
   speed?: SpeedDeps
   /** Parakeet for the languages it covers (asr/parakeet.ts); left out: whisper only, as before it existed */
   parakeet?: ParakeetDeps
+  /** Nano and Qwen3-ASR beside Parakeet, run by CrispASR (asr/crisp.ts; a Mac only); left out: never */
+  crisp?: CrispDeps
+}
+
+export type CrispDeps = {
+  /** why Nano and Qwen3-ASR may not be used here (the kill switch, no crispasr in this build), for the log; null: they may */
+  off(): string | null
+  /** is this one wanted now? Nano always; Qwen3-ASR once Cantonese is the spoken language (a 1 GB download nobody else needs) */
+  wants(engine: CrispEngine): boolean
+  /** tried on the bundled clip the way meetings run it: its time over the clip's length, null when too slow or no words. May throw. Left out: adopted untried */
+  measure?(engine: CrispEngine, modelPath: string): Promise<number | null>
 }
 
 export type ParakeetDeps = {
@@ -65,6 +77,7 @@ export type ParakeetDeps = {
 export type Installed = { asr: string; /** whisper runs on the processor: it kept up there and not on the graphics */ asrCpu?: true; /** whisper can't keep up live here: meetings are transcribed after they end */ asrAfterMeeting?: true; /** asr is weak outside English: meetings in other languages are read with this one after they end (#107) */ asrMulti?: string; /** asrMulti runs on the processor */ asrMultiCpu?: true; /** smaller speech models already on disk, best first: one takes over when the processor is too slow for asr (#156) */ smallerAsr?: string[]
   /** Parakeet's model, once it is downloaded, checked and (Windows and Linux) fast enough: it reads the languages it covers, asr the rest */ parakeet?: string
   /** with parakeet: the small whisper that hears which language a track is in (asr itself until a bigger one is there) */ lid?: string
+  /** Cohere Transcribe 2 Nano (English, Japanese) and Qwen3-ASR (Cantonese), once downloaded and tried here (asr/crisp.ts) */ nano?: string; qwen?: string
   llm?: string; recommendedLlm?: string; /** meaning search across meetings; word search works without it */ embed?: string }
 
 /**
@@ -250,6 +263,23 @@ export class SetupController {
     this.whisperAsked = true
     const run = this.whisperLater
     this.trackSpeech((this.speech ?? Promise.resolve()).then(run).catch((err) => { this.whisperAsked = false; console.warn('ASR', 'the bigger whisper model did not download; it is tried again at the next start', err) }))
+  }
+
+  /** Nano and Qwen3-ASR still to fetch and try, once each is wanted (set at ready on a computer that may have them) */
+  private crispLater: (() => Promise<void>) | undefined
+  private crispRunning = false
+
+  /**
+   * Fetches and tries the CrispASR models wanted now and not in yet, in the background (Qwen3-ASR once Cantonese is
+   * picked). Called at ready, and again when the spoken language changes.
+   */
+  wantCrisp() {
+    const run = this.crispLater
+    if (!run || this.crispRunning) return
+    this.crispRunning = true
+    this.trackSpeech((this.speech ?? Promise.resolve()).then(run)
+      .catch((err) => console.warn('ASR', 'a CrispASR model did not download or could not be tried; Parakeet and whisper read as before, and it is tried again at the next start', err))
+      .finally(() => { this.crispRunning = false }))
   }
 
   /** called when the bigger whisper is in next to Parakeet (meetings the small one had to read can be read again) */
@@ -451,7 +481,14 @@ export class SetupController {
       const smallerAsr = picked < 0 ? [] : catalog.asr.slice(picked + 1).map(asrItem).filter((i) => isVerified(i.dir, i.fileName, this.sha(i))).map((i) => join(i.dir, i.fileName))
       // an earlier start already fetched (and timed) Parakeet next to the whisper this computer had
       if (pk && existing && !parakeet.parakeet && here(pk.item) && here(pk.lid) && (!pk.deps.measure || (speed ? parakeetKeepsUp(pkRtf) : this.tested(pk.item)))) parakeet = { parakeet: pathOf(pk.item), lid: pathOf(pk.lid) }
-      this.paths = { asr: asrPath, ...how, ...multi, ...(smallerAsr.length ? { smallerAsr } : {}), ...parakeet }
+      // Nano and Qwen3-ASR already here and tried on this Mac: used from the first meeting (the rest arrive after ready)
+      const crispDeps = this.deps.crisp
+      const crispOff = !crispDeps ? 'off' : !catalog.crisp ? 'they are not in this catalog' : crispDeps.off()
+      if (crispDeps && crispOff) console.info('ASR', `Transcribe Nano and Qwen3-ASR are not used: ${crispOff}`)
+      const crispItems = crispOff ? [] : CRISP_ENGINES.flatMap((e) => { const m = catalog.crisp?.[e]; return m ? [{ engine: e, item: asrItem(m) }] : [] })
+      const crisp: Pick<Installed, 'nano' | 'qwen'> = {}
+      for (const { engine, item } of crispItems) if (here(item) && (!crispDeps!.measure || this.tested(item))) crisp[engine] = pathOf(item)
+      this.paths = { asr: asrPath, ...how, ...multi, ...(smallerAsr.length ? { smallerAsr } : {}), ...parakeet, ...crisp }
       console.info('ASR', parakeet.parakeet ? `Parakeet reads the languages it covers, whisper (${basename(asrPath)}) the rest` : `whisper (${basename(asrPath)}) reads every language`)
       if (hasUpgrade) {
         this.paths.recommendedLlm = join(bigger!.dir, bigger!.fileName)
@@ -460,10 +497,42 @@ export class SetupController {
       this.set({ phase: 'ready', fraction: 1, notesUpgradeBytes: bigger?.bytes, notesUpgradeSkipped: skipped, notesUpgradeInstalled: hasUpgrade })
       this.startNotes(starterItem, embedItem)
       if (pk) this.startSpeech({ pk, existing, speed, key, pkRtf, whisperTimed, candidates, asrItem, hw, big: asrItem(asr.model) })
+      if (crispItems.length) this.startCrisp(crispDeps!, crispItems)
     } catch (err) {
       console.error('setup failed', err)
       this.set({ phase: 'error', fraction: this._state.fraction, message: friendly(err) })
     }
+  }
+
+  /**
+   * After ready: each CrispASR model that is wanted and not in yet is downloaded, then tried on the bundled clip while no
+   * meeting runs, and used from the next meeting if it reads the clip at least twice as fast as it plays. One that
+   * fails is left out (Parakeet and whisper read its languages) and tried again at the next start.
+   */
+  private startCrisp(deps: CrispDeps, items: Array<{ engine: CrispEngine; item: Item }>) {
+    this.crispLater = async () => {
+      for (const { engine, item } of items) {
+        // they read beside Parakeet: on a Mac where Parakeet isn't in (it failed its try), nothing to fetch
+        if (!this.paths?.parakeet || this.paths[engine] || !deps.wants(engine)) continue
+        const here = isVerified(item.dir, item.fileName, this.sha(item))
+        if (!here) console.info('ASR', `downloading ${item.fileName} (${(item.bytes / 1e6).toFixed(0)} MB) in the background; Parakeet and whisper read until it is in`)
+        const model = await this.fetch(item)
+        if (deps.measure && !this.tested(item)) {
+          let r: number | null
+          try { r = await this.quietly(() => deps.measure!(engine, model)) } catch (err) {
+            console.warn('ASR', `${item.fileName} could not be tried on this computer (${err instanceof Error ? err.message : String(err)}): it is tried again at the next start`)
+            continue
+          }
+          console.log(`speed check: ${item.fileName} took ${r === null ? 'too long, or heard no words' : `${r.toFixed(2)} x the clip's length`}`)
+          if (!parakeetKeepsUp(r)) { console.warn('ASR', `${item.fileName} did not read the test clip well enough on this computer: it is not used`); continue }
+          this.markTested(item)
+        }
+        if (!this.paths) return
+        this.paths = { ...this.paths, [engine]: model }
+        console.info('ASR', `${item.fileName} is in and checked: from the next meeting it reads its languages`)
+      }
+    }
+    this.wantCrisp()
   }
 
   /**

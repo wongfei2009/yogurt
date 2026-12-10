@@ -44,10 +44,10 @@ export function platformOf(real: string, env: Record<string, string | undefined>
   return fake === 'darwin' || fake === 'win32' || fake === 'linux' ? fake : real
 }
 
-export type HelperKind = 'system' | 'audio' | 'mcp' | 'whisper' | 'parakeet'
+export type HelperKind = 'system' | 'audio' | 'mcp' | 'whisper' | 'parakeet' | 'crisp'
 /** The helper programs in resources/bin. The Mac's system helper is yogurt-mac; on Windows and Linux it is yogurt-system. */
 export function helperFile(kind: HelperKind, platform: string): string {
-  const base = { system: platform === 'darwin' ? 'yogurt-mac' : 'yogurt-system', audio: 'yogurt-audio', mcp: 'yogurt-mcp', whisper: 'whisper-server', parakeet: 'parakeet-server' }[kind]
+  const base = { system: platform === 'darwin' ? 'yogurt-mac' : 'yogurt-system', audio: 'yogurt-audio', mcp: 'yogurt-mcp', whisper: 'whisper-server', parakeet: 'parakeet-server', crisp: 'crispasr' }[kind]
   return platform === 'win32' ? `${base}.exe` : base
 }
 

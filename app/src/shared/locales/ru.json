@@ -1083,5 +1083,7 @@
   "Starts with call": "Начнётся со звонком",
   "Don't start automatically": "Не начинать автоматически",
   "Calendar changed. Start manually.": "Событие изменилось. Начните вручную.",
-  "Couldn't start automatically.": "Не удалось начать автоматически."
+  "Couldn't start automatically.": "Не удалось начать автоматически.",
+  "Transcribes English and Japanese.": "Расшифровывает английскую и японскую речь.",
+  "Transcribes Cantonese.": "Расшифровывает кантонскую речь."
 }

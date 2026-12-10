@@ -3,7 +3,8 @@ import { dirname, join } from 'node:path'
 import { AFTER_MEETING_RTF } from '@yogurt/picker'
 import type { SpeedDeps, SpeedResult } from '../setup'
 import { createWhisperServer, type WhisperServer } from './server'
-import { createParakeetReader, createTranscriber } from './transcribe'
+import { createCrispReader, createParakeetReader, createTranscriber } from './transcribe'
+import type { CrispEngine } from './crisp'
 
 /**
  * Windows and Linux: how fast whisper reads speech on this computer, timed once at setup on a bundled clip with the app's
@@ -105,6 +106,35 @@ export async function measureParakeet(model: string, o: { binary: string; clip: 
     }
     const rtf = Math.round(((performance.now() - t0) / clipMs) * 1000) / 1000
     if (heard.trim().split(/\s+/).filter(Boolean).length < 2) { console.warn('speed check: Parakeet heard no words in the clip'); return null }
+    return rtf
+  } finally {
+    timing.delete(srv)
+    await srv.stop()
+  }
+}
+
+/**
+ * A CrispASR model's (Nano, Qwen3-ASR) realtime factor on a Mac, the way Parakeet's is taken: the bundled English clip
+ * (both models know English), the first 3 s read once beforehand, stopped at AFTER_MEETING_RTF times the clip (null),
+ * and null when it hears fewer than two words. This is the try that says the model works on this Mac at all.
+ */
+export async function measureCrisp(engine: CrispEngine, model: string, o: { binary: string; clip: string; pidFile?: string; server?: (model: string) => WhisperServer }): Promise<number | null> {
+  const srv = o.server?.(model) ?? createWhisperServer({ binary: o.binary, model, engine: 'crisp', pidFile: o.pidFile, startTimeoutMs: 180_000, backoffMs: [0] })
+  const samples = readWav(readFileSync(o.clip))
+  const clipMs = samples.length / 16
+  timing.add(srv)
+  try {
+    await srv.url()
+    await createCrispReader({ url: () => srv.url(), timeoutMs: 120_000 }, engine)({ track: 'them', startMs: 0, samples: samples.subarray(0, 3 * 16000) }, undefined, 'en')
+    const read = createCrispReader({ url: () => srv.url(), timeoutMs: Math.round(clipMs * AFTER_MEETING_RTF) }, engine)
+    const t0 = performance.now()
+    let heard = ''
+    try { heard = (await read({ track: 'them', startMs: 0, samples }, undefined, 'en')).text } catch (e) {
+      if (e instanceof Error && e.name === 'TimeoutError') return null
+      throw e
+    }
+    const rtf = Math.round(((performance.now() - t0) / clipMs) * 1000) / 1000
+    if (heard.trim().split(/\s+/).filter(Boolean).length < 2) { console.warn(`speed check: ${engine} heard no words in the clip`); return null }
     return rtf
   } finally {
     timing.delete(srv)

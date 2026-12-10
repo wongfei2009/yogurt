@@ -243,6 +243,30 @@
     "minMemGB": 0,
     "languageId": "whisper-base-q5_1"
   },
+  "crisp": {
+    "nano": {
+      "id": "cohere-transcribe-2-nano-q8_0",
+      "name": "Cohere Transcribe 2 Nano",
+      "license": "Apache-2.0",
+      "attribution": "Cohere Transcribe 2 Nano by Cohere Labs (https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano), licensed under Apache 2.0. Yogurt downloads converted weights: the GGUF q8_0 file from cstr/cohere-transcribe-2.0-nano-GGUF, converted for CrispASR and quantized to 8 bits.",
+      "url": "https://huggingface.co/cstr/cohere-transcribe-2.0-nano-GGUF/resolve/e6ea048e799a67d0d41085ccb48d72f34a6aaecb/cohere-transcribe-2-nano-q8_0.gguf",
+      "sha256": "190d17c4cc5eb57cea55d4b8dae41ec1c033c6f7e8a7bd1efcd526d0cc4e9037",
+      "sizeGB": 0.5,
+      "bytes": 504498240,
+      "minMemGB": 0
+    },
+    "qwen": {
+      "id": "qwen3-asr-0.6b-q8_0",
+      "name": "Qwen3-ASR 0.6B",
+      "license": "Apache-2.0",
+      "attribution": "Qwen3-ASR 0.6B by the Qwen team, Alibaba Cloud (https://huggingface.co/Qwen/Qwen3-ASR-0.6B), licensed under Apache 2.0. Yogurt downloads converted weights: the GGUF q8_0 file from cstr/qwen3-asr-0.6b-GGUF, converted for CrispASR and quantized to 8 bits.",
+      "url": "https://huggingface.co/cstr/qwen3-asr-0.6b-GGUF/resolve/9583ae4cc0f74c1d1fa0e82f85657dbf876deb30/qwen3-asr-0.6b-q8_0.gguf",
+      "sha256": "f547589d5ca582e093b2d3312ad9ff13b609b43d413f972c0e92b823dde70a00",
+      "sizeGB": 1.01,
+      "bytes": 1006809760,
+      "minMemGB": 0
+    }
+  },
   "whisperServer": {
     "id": "whisper-server",
     "tag": "v1.9.5",
@@ -254,6 +278,12 @@
     "tag": "v1.9.5",
     "bundled": true,
     "note": "Built by app/scripts/native.sh and whisper-build.mjs from app/native/parakeet-server inside whisper.cpp at the commit under whisperCpp (its own parakeet.h), and shipped inside the app"
+  },
+  "crispServer": {
+    "id": "crispasr",
+    "tag": "v0.8.58",
+    "bundled": true,
+    "note": "Built by app/scripts/native.sh from CrispASR (MIT) at commit ce620b0cf3686d3a1a98ad1777ab85005aba5d7f and shipped inside the Mac app; Windows and Linux do not have it yet"
   },
   "embedding": {
     "id": "embeddinggemma-300m-q8_0",

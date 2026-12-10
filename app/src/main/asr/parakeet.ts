@@ -1,4 +1,5 @@
 import type { Spoken } from '../../shared/spoken'
+import { crispCovers, type CrispEngine } from './crisp'
 
 /**
  * Parakeet TDT 0.6B v3 (NVIDIA, CC-BY-4.0; run by parakeet-server, the pinned whisper.cpp's own parakeet.h) reads the 25
@@ -35,17 +36,42 @@ export function asrKillSwitch(env: Record<string, string | undefined>, settings:
   return null
 }
 
-export type Engine = 'parakeet' | 'whisper'
+/** who reads a track: one of the fast models for the languages it covers (Parakeet, and on a Mac Nano and Qwen3-ASR), or whisper */
+export type Engine = 'parakeet' | CrispEngine | 'whisper'
+export type FastEngine = Exclude<Engine, 'whisper'>
+/** the fast models in the order they are asked: Nano before Parakeet for English (it read English better), then Qwen3-ASR, then Parakeet */
+export const FAST_ENGINES: readonly FastEngine[] = ['nano', 'qwen', 'parakeet']
+/** Does this fast model know the language? */
+export const fastCovers = (engine: FastEngine, language: string | null | undefined): boolean =>
+  engine === 'parakeet' ? parakeetCovers(language) : crispCovers(engine, language)
+const NAMES_OF: Record<FastEngine, string> = { parakeet: 'Parakeet', nano: 'Transcribe Nano', qwen: 'Qwen3-ASR' }
+/** a model's name for the log */
+export const engineName = (e: Engine): string => (e === 'whisper' ? 'whisper' : NAMES_OF[e])
+
 /**
- * Who reads a track: Parakeet when it is there and the language (the one the person picked, or the one the track was
- * heard in) is one of its 25; whisper for every other language, for a track Parakeet read as gibberish, and while the
- * language is not known yet. `why` goes in the log.
+ * Who reads a track: the first fast model that is here, knows the language (the one the person picked, or the one the
+ * track was heard in) and has not given the track up; whisper for every other language, and while the language is not
+ * known yet. `why` goes in the log. A boolean `parakeet` alone is the setup before Nano and Qwen3-ASR.
  */
-export function engineFor(o: { /** Parakeet is downloaded, checked and allowed here */ parakeet: boolean; /** picked or heard; none: not known yet */ language?: string | null; /** Parakeet wrote gibberish on this track */ fellBack?: boolean }): { engine: Engine; why: string } {
-  if (!o.parakeet) return { engine: 'whisper', why: 'Parakeet is not in use here' }
+export function engineFor(o: {
+  /** Parakeet is downloaded, checked and allowed here */ parakeet: boolean
+  /** Nano and Qwen3-ASR, where they are in and checked */ nano?: boolean; qwen?: boolean
+  /** picked or heard; none: not known yet */ language?: string | null
+  /** every fast model gave this track up (whisper has it for the rest of the meeting) */ fellBack?: boolean
+  /** the fast models that gave this track up */ skip?: ReadonlySet<FastEngine>
+}): { engine: Engine; why: string } {
+  const here: Record<FastEngine, boolean> = { parakeet: o.parakeet, nano: !!o.nano, qwen: !!o.qwen }
+  if (!FAST_ENGINES.some((e) => here[e])) return { engine: 'whisper', why: 'Parakeet is not in use here' }
   if (o.fellBack) return { engine: 'whisper', why: 'Parakeet could not read this track' }
   if (!o.language) return { engine: 'whisper', why: 'the language is not known yet' }
-  return parakeetCovers(o.language) ? { engine: 'parakeet', why: `Parakeet knows ${o.language}` } : { engine: 'whisper', why: `Parakeet does not know ${o.language}` }
+  for (const e of FAST_ENGINES) {
+    if (!here[e] || !fastCovers(e, o.language)) continue
+    if (o.skip?.has(e)) continue
+    return { engine: e, why: `${NAMES_OF[e]} knows ${o.language}` }
+  }
+  const gaveUp = FAST_ENGINES.find((e) => here[e] && fastCovers(e, o.language) && o.skip?.has(e))
+  if (gaveUp) return { engine: 'whisper', why: `${NAMES_OF[gaveUp]} could not read this track` }
+  return { engine: 'whisper', why: `${FAST_ENGINES.filter((e) => here[e]).map((e) => NAMES_OF[e]).join(' and ')} ${here.nano || here.qwen ? 'do' : 'does'} not know ${o.language}` }
 }
 
 /** a token as parakeet-server gives it: SentencePiece text ("▁Hello", "ver", ","), seconds into the audio, log-probability */
@@ -113,8 +139,8 @@ export function garbageSignal(tokens: ParakeetToken[], seconds: number): { flagg
  */
 export const BLIP_MAX_MS = 1500
 export const BLIP_LOGPROB = -0.5
-export const shortAndUnsure = (c: { samples: { length: number } }, meanLogprob: number | null): boolean =>
-  c.samples.length / 16 <= BLIP_MAX_MS && meanLogprob !== null && meanLogprob < BLIP_LOGPROB
+export const shortAndUnsure = (c: { samples: { length: number } }, meanLogprob: number | null, cut = BLIP_LOGPROB): boolean =>
+  c.samples.length / 16 <= BLIP_MAX_MS && meanLogprob !== null && meanLogprob < cut
 
 /**
  * Counts bad chunks in a row per track: ones Parakeet read like a language it doesn't know, and in which whisper heard

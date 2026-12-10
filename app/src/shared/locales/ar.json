@@ -1100,5 +1100,7 @@
   "Starts with call": "يبدأ مع المكالمة",
   "Don't start automatically": "عدم البدء تلقائيًا",
   "Calendar changed. Start manually.": "تغيّر الموعد. ابدأ يدويًا.",
-  "Couldn't start automatically.": "تعذّر البدء التلقائي."
+  "Couldn't start automatically.": "تعذّر البدء التلقائي.",
+  "Transcribes English and Japanese.": "يحوّل الكلام بالإنجليزية واليابانية إلى نص.",
+  "Transcribes Cantonese.": "يحوّل الكلام بالكانتونية إلى نص."
 }

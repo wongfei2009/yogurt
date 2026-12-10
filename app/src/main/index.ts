@@ -56,8 +56,9 @@ import { createMedia } from './media'
 import { createTray, linuxTrayHost } from './tray'
 import { trayWindowEnd } from './trayMenu'
 import { asrFor, SetupController } from './setup'
-import { fakeMeasure, fakeParakeetMeasure, fakeParakeetTry, measureParakeet, measureSpeed, speedClipPath, speedStore, stopTiming } from './asr/speedCheck'
-import { killStale, parakeetServerPath, vadModelPath, whisperServerPath } from './asr/server'
+import { fakeMeasure, fakeParakeetMeasure, fakeParakeetTry, measureCrisp, measureParakeet, measureSpeed, speedClipPath, speedStore, stopTiming } from './asr/speedCheck'
+import { crispServerPath, killStale, parakeetServerPath, vadModelPath, whisperServerPath } from './asr/server'
+import { crispKillSwitch } from './asr/crisp'
 import { asrKillSwitch, needsWhisper } from './asr/parakeet'
 import { createRereads } from './asr/reread'
 import { openStore, type Store } from './store'
@@ -291,8 +292,19 @@ function createSetup(): SetupController {
       wantsWhisper,
       quiet: () => !transcribing(),
     },
+    // Nano (English, Japanese) and Qwen3-ASR (Cantonese) beside Parakeet: a Mac only for now, tried once on the clip
+    // (not in fake mode: its runs and e2e specs know only Parakeet and whisper)
+    ...(platform === 'darwin' && !isFake() ? { crisp: {
+      off: crispOff,
+      wants: (e: 'nano' | 'qwen') => e === 'nano' || spokenSetting(loadSettings(join(userDataDir(), 'settings.json'))) === 'yue',
+      measure: (e: 'nano' | 'qwen', model: string) => measureCrisp(e, model, { binary: crispServerPath(), clip: speedClipPath() ?? '', pidFile: timingPid() }),
+    } } : {}),
   })
 }
+/** why Nano and Qwen3-ASR are not used: Parakeet is off, their kill switch (YOGURT_CRISP=off, or "crisp": "off" in settings.json), or a build without crispasr */
+const crispOff = (): string | null => parakeetOff()
+  ?? crispKillSwitch(process.env, loadSettings(join(userDataDir(), 'settings.json')))
+  ?? (isFake() ? 'fake mode' : existsSync(crispServerPath()) ? null : 'crispasr is not in this build')
 /** why Parakeet is not used: the kill switch (YOGURT_ASR=whisper, or "asr": "whisper" in settings.json), or a build without parakeet-server */
 const parakeetOff = (): string | null => asrKillSwitch(process.env, loadSettings(join(userDataDir(), 'settings.json')))
   ?? (isFake() || existsSync(parakeetServerPath()) ? null : 'parakeet-server is not in this build')
@@ -812,7 +824,7 @@ app.whenReady().then(() => {
       return true
     },
     slowStartMs: isFake() ? Number(process.env.YOGURT_FAKE_BOOT_MS ?? 0) : 0,
-    onSpoken: () => { spokenChanged(); if (wantsWhisper()) setup.wantWhisper() },
+    onSpoken: () => { spokenChanged(); if (wantsWhisper()) setup.wantWhisper(); setup.wantCrisp() },
   })
   // Music and Spotify pause while a meeting records, and play again after
   const media = createMedia({ helper: runHelper })
@@ -873,7 +885,12 @@ app.whenReady().then(() => {
   hookTranscription({ store, modelPath: () => asrNow()?.path, smallerModels: () => setup.installed()?.smallerAsr ?? [],
     beforeLoad: () => queue.beforeSpeech(),
     // Parakeet for the languages it covers, once it is downloaded and checked (whisper reads everything until then, and with the kill switch)
-    parakeet: () => { const i = setup.installed(); return i?.parakeet && i.lid && !parakeetOff() ? { model: i.parakeet, lid: i.lid } : undefined },
+    parakeet: () => {
+      const i = setup.installed()
+      if (!i?.parakeet || !i.lid || parakeetOff()) return undefined
+      const crisp = crispOff() ? {} : { ...(i.nano ? { nano: i.nano } : {}), ...(i.qwen ? { qwen: i.qwen } : {}) }
+      return { model: i.parakeet, lid: i.lid, ...crisp }
+    },
     parakeetOff,
     // parakeet-server failed in a meeting: whisper reads instead, and the bigger one is fetched where there is only the small one
     wantWhisper: () => setup.wantWhisper(),

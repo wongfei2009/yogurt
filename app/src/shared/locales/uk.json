@@ -1083,5 +1083,7 @@
   "Starts with call": "Почнеться з викликом",
   "Don't start automatically": "Не починати автоматично",
   "Calendar changed. Start manually.": "Подія змінилася. Почніть вручну.",
-  "Couldn't start automatically.": "Не вдалося почати автоматично."
+  "Couldn't start automatically.": "Не вдалося почати автоматично.",
+  "Transcribes English and Japanese.": "Розшифровує англійську та японську мову.",
+  "Transcribes Cantonese.": "Розшифровує кантонську мову."
 }

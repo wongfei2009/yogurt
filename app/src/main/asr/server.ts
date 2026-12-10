@@ -59,6 +59,18 @@ export function parakeetServerPath(): string {
   return candidates.find((c) => existsSync(c)) ?? candidates.at(-1)!
 }
 
+/** CrispASR's server (crispasr --server, built by scripts/native.sh; a Mac only): Nano and Qwen3-ASR (asr/crisp.ts) */
+export function crispServerPath(): string {
+  const file = helperFile('crisp', process.platform)
+  const candidates = [
+    process.resourcesPath && join(process.resourcesPath, 'bin', file),
+    join(__dirname, '../../resources/bin', file),
+    join(__dirname, '../../../resources/bin', file),
+    join(__dirname, '../../../../resources/bin', file),
+  ].filter((x): x is string => !!x)
+  return candidates.find((c) => existsSync(c)) ?? candidates.at(-1)!
+}
+
 /** How a left-over process is looked up and killed; tests stand in for it */
 export type ProcessLookup = { name(pid: number): string | null; kill(pid: number): void }
 const realLookup: ProcessLookup = {
@@ -67,7 +79,7 @@ const realLookup: ProcessLookup = {
 }
 
 /** the speech programs Yogurt starts: a left-over one of either is cleaned up */
-const SERVERS = ['whisper-server', 'parakeet-server']
+const SERVERS = ['whisper-server', 'parakeet-server', 'crispasr']
 /**
  * A whisper-server (or parakeet-server) left over from a Yogurt that was killed would hold memory and a port forever.
  * The pid file names it; it is killed only if that pid is still a program called that (pids get reused).
@@ -84,8 +96,11 @@ export function killStale(pidFile: string, deps: ProcessLookup = realLookup) {
 type Opts = {
   binary: string
   model: string
-  /** parakeet: parakeet-server, which takes the model, the address and the threads, and has no VAD or beam */
-  engine?: 'whisper' | 'parakeet'
+  /**
+   * parakeet: parakeet-server, which takes the model, the address and the threads, and has no VAD or beam.
+   * crisp: CrispASR's server (crispasr --server), the same, and it answers on /health rather than /.
+   */
+  engine?: 'whisper' | 'parakeet' | 'crisp'
   /** the VAD model: whisper skips what isn't speech */
   vadModel?: string
   /** how long loading the model may take before giving up (it takes seconds) */
@@ -129,7 +144,8 @@ const CPU_SAMPLES = 2
 
 export function createWhisperServer(o: Opts) {
   /** the program's name in the log and in errors */
-  const name = o.engine === 'parakeet' ? 'parakeet-server' : 'whisper-server'
+  const name = o.engine === 'parakeet' ? 'parakeet-server' : o.engine === 'crisp' ? 'crispasr' : 'whisper-server'
+  const fast = o.engine === 'parakeet' || o.engine === 'crisp'
   let child: ChildProcess | null = null
   let starting: Promise<string> | null = null
   let address: string | null = null
@@ -171,9 +187,9 @@ export function createWhisperServer(o: Opts) {
     const port = await freePort()
     // beam 5, as in the model eval
     // 4 threads, never more than the computer has: with more, ggml's spinning threads made whisper 5 to 200 times slower
-    const args = ['-m', o.model, '--host', '127.0.0.1', '--port', String(port), '-t', String(o.threads ?? Math.min(4, availableParallelism()))]
-    if (o.engine !== 'parakeet') args.push('-bs', '5')
-    if (o.vadModel && o.engine !== 'parakeet') args.push('--vad', '-vm', o.vadModel)
+    const args = [...(o.engine === 'crisp' ? ['--server'] : []), '-m', o.model, '--host', '127.0.0.1', '--port', String(port), '-t', String(o.threads ?? Math.min(4, availableParallelism()))]
+    if (!fast) args.push('-bs', '5')
+    if (o.vadModel && !fast) args.push('--vad', '-vm', o.vadModel)
     if (cpuOnly) args.push('-ng')
     // which model goes in the log too: a report of poor transcripts needs to know if a smaller model was picked (#107)
     console.info('ASR', `${name} starts with ${basename(o.model)} on ${cpuOnly ? 'the processor' : 'the graphics card if it can'}`)
@@ -205,7 +221,7 @@ export function createWhisperServer(o: Opts) {
     const healthy = (async () => {
       const deadline = Date.now() + (o.startTimeoutMs ?? 90_000)
       while (Date.now() < deadline) {
-        try { if ((await fetch(url + '/', { signal: AbortSignal.timeout(2000) })).ok) return url } catch { /* not up yet */ }
+        try { if ((await fetch(url + (o.engine === 'crisp' ? '/health' : '/'), { signal: AbortSignal.timeout(2000) })).ok) return url } catch { /* not up yet */ }
         await new Promise((r) => setTimeout(r, 150))
       }
       throw new Error(`${name} did not start in time`)

@@ -494,5 +494,7 @@
   "Starts with call": "Starts with call",
   "Don't start automatically": "Don't start automatically",
   "Calendar changed. Start manually.": "Calendar changed. Start manually.",
-  "Couldn't start automatically.": "Couldn't start automatically."
+  "Couldn't start automatically.": "Couldn't start automatically.",
+  "Transcribes English and Japanese.": "Transcribes English and Japanese.",
+  "Transcribes Cantonese.": "Transcribes Cantonese."
 }

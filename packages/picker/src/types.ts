@@ -69,6 +69,15 @@ export interface CatalogParakeet extends CatalogAsr {
   attribution: string
 }
 
+/**
+ * Cohere Transcribe 2 Nano or Qwen3-ASR (a GGUF file run by CrispASR's server, a Mac only): beside Parakeet, for the
+ * languages Yogurt gives each one (English and Japanese, Cantonese). whisper still hears which language a track is in.
+ */
+export interface CatalogCrisp extends CatalogAsr {
+  /** the credit its licence asks for, with the note that the weights are converted */
+  attribution: string
+}
+
 /** The embedding model for meaning search across meetings: one GGUF file, run by the notes model's worker */
 export interface CatalogEmbedding {
   id: string
@@ -124,6 +133,9 @@ export interface Catalog {
   parakeet?: CatalogParakeet
   whisperServer: CatalogBinary
   parakeetServer?: CatalogBinary
+  /** left out: Parakeet and whisper read every language */
+  crisp?: { nano?: CatalogCrisp; qwen?: CatalogCrisp }
+  crispServer?: CatalogBinary
   embedding: CatalogEmbedding
   /** left out: nobody is told apart by voice */
   voices?: CatalogVoices

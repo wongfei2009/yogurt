@@ -1060,5 +1060,7 @@
   "Starts with call": "Empieza con la llamada",
   "Don't start automatically": "No empezar automáticamente",
   "Calendar changed. Start manually.": "El evento cambió. Inicia manualmente.",
-  "Couldn't start automatically.": "Falló el inicio automático."
+  "Couldn't start automatically.": "Falló el inicio automático.",
+  "Transcribes English and Japanese.": "Transcribe inglés y japonés.",
+  "Transcribes Cantonese.": "Transcribe cantonés."
 }

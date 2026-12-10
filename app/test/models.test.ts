@@ -183,9 +183,11 @@ it('uses the approved summary copy and keeps a single search model and the one v
   const files = modelFiles(catalog)
   expect(files.filter(m => m.file.startsWith('llm')).every(m => m.purpose === 'Writes summaries and answers questions.')).toBe(true)
   expect(files.filter(m => m.file.startsWith('embed'))).toEqual([expect.objectContaining({ id: catalog.embedding.id, purpose: 'Helps you search across meetings.' })])
-  // Parakeet, the search model, and the voice model of Tell speakers apart
   expect(files.filter(m => m.file.startsWith('voices'))).toEqual([expect.objectContaining({ id: catalog.voices!.id, purpose: 'Tells speakers apart after a meeting.' })])
-  expect(files).toHaveLength(catalog.asr.length + catalog.models.flatMap(m => m.builds).length + 3)
+  // Nano and Qwen3-ASR (a Mac only), each with the languages it reads
+  expect(files.filter(m => m.id === catalog.crisp!.nano!.id || m.id === catalog.crisp!.qwen!.id).map(m => m.purpose)).toEqual(['Transcribes English and Japanese.', 'Transcribes Cantonese.'])
+  // Parakeet, Nano, Qwen3-ASR, the search model, and the voice model of Tell speakers apart
+  expect(files).toHaveLength(catalog.asr.length + catalog.models.flatMap(m => m.builds).length + 5)
 })
 
 it('lists the voice model of Tell speakers apart by its name, in use while that is switched on and removable once it is off', () => {

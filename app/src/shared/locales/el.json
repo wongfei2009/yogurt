@@ -1048,5 +1048,7 @@
   "Starts with call": "Ξεκινά με την κλήση",
   "Don't start automatically": "Να μην ξεκινήσει αυτόματα",
   "Calendar changed. Start manually.": "Το συμβάν άλλαξε. Ξεκινήστε χειροκίνητα.",
-  "Couldn't start automatically.": "Αποτυχία αυτόματης έναρξης."
+  "Couldn't start automatically.": "Αποτυχία αυτόματης έναρξης.",
+  "Transcribes English and Japanese.": "Μεταγράφει αγγλικά και ιαπωνικά.",
+  "Transcribes Cantonese.": "Μεταγράφει καντονέζικα."
 }

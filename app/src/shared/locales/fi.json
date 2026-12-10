@@ -1051,5 +1051,7 @@
   "Starts with call": "Alkaa puhelun alkaessa",
   "Don't start automatically": "Älä aloita automaattisesti",
   "Calendar changed. Start manually.": "Tapahtuma muuttui. Aloita itse.",
-  "Couldn't start automatically.": "Automaattinen aloitus epäonnistui."
+  "Couldn't start automatically.": "Automaattinen aloitus epäonnistui.",
+  "Transcribes English and Japanese.": "Litteroi englantia ja japania.",
+  "Transcribes Cantonese.": "Litteroi kantonia."
 }

@@ -1021,5 +1021,7 @@
   "Starts with call": "A hívással indul",
   "Don't start automatically": "Ne induljon automatikusan",
   "Calendar changed. Start manually.": "Az esemény módosult. Indítsd kézzel.",
-  "Couldn't start automatically.": "Az automatikus indítás sikertelen."
+  "Couldn't start automatically.": "Az automatikus indítás sikertelen.",
+  "Transcribes English and Japanese.": "Angol és japán nyelvű beszédet ír át.",
+  "Transcribes Cantonese.": "Kantoni nyelvű beszédet ír át."
 }

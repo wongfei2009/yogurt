@@ -1021,5 +1021,7 @@
   "Starts with call": "কলের সাথে শুরু হবে",
   "Don't start automatically": "স্বয়ংক্রিয়ভাবে শুরু করবেন না",
   "Calendar changed. Start manually.": "সময়সূচি বদলেছে। নিজে শুরু করুন।",
-  "Couldn't start automatically.": "স্বয়ংক্রিয় শুরু ব্যর্থ হয়েছে।"
+  "Couldn't start automatically.": "স্বয়ংক্রিয় শুরু ব্যর্থ হয়েছে।",
+  "Transcribes English and Japanese.": "ইংরেজি ও জাপানি প্রতিলিপি করে।",
+  "Transcribes Cantonese.": "ক্যান্টোনিজ প্রতিলিপি করে।"
 }

@@ -1,7 +1,7 @@
 #!/bin/sh
 # Builds the Mac helpers (Apple Silicon) into resources/bin: yogurt-mac (calendar, mic apps, names from calls),
 # yogurt-audio (recording), yogurt-mcp (AI apps reading meetings), and whisper-server and parakeet-server (speech to text,
-# built from a pinned whisper.cpp).
+# built from a pinned whisper.cpp), and crispasr (Nano and Qwen3-ASR, built from a pinned CrispASR).
 # Skipped off a Mac, or when a helper is newer than its source.
 set -e
 [ "$(uname)" = "Darwin" ] || exit 0
@@ -50,6 +50,37 @@ if [ ! -f "$out" ] || [ ! -f "$pk" ] || [ "$0" -nt "$out" ] || [ native/whisper-
   cp "$dir/build/bin/whisper-server" "$out"
   cp "$dir/build/bin/parakeet-server" "$pk"
   echo "built $out and $pk"
+fi
+
+# crispasr: CrispASR (MIT, a fork of whisper.cpp with many more speech models) at a pinned commit, for Cohere
+# Transcribe 2 Nano (English, Japanese) and Qwen3-ASR 0.6B (Cantonese), run as `crispasr --server` (asr/crisp.ts).
+# Metal on, the shaders embedded, and nothing from Homebrew linked in (its MP3, Opus and AMR codecs are only for
+# files Yogurt never gives it), so it is one file that runs on any Apple Silicon Mac. Built in native/.crisp-build.
+CRISP_TAG=v0.8.58
+CRISP_COMMIT=ce620b0cf3686d3a1a98ad1777ab85005aba5d7f
+crisp=resources/bin/crispasr
+if [ ! -f "$crisp" ] || [ "$0" -nt "$crisp" ]; then
+  CMAKE=/opt/homebrew/bin/cmake
+  [ -x "$CMAKE" ] || CMAKE=$(command -v cmake) || { echo "cmake is needed to build crispasr (brew install cmake)" >&2; exit 1; }
+  dir=native/.crisp-build
+  if [ ! -d "$dir/.git" ]; then
+    git clone --quiet https://github.com/CrispStrobe/CrispASR.git "$dir"
+  fi
+  git -C "$dir" fetch --quiet --depth 1 origin "$CRISP_COMMIT" 2>/dev/null || git -C "$dir" fetch --quiet origin
+  git -C "$dir" checkout --quiet --force "$CRISP_COMMIT"
+  [ "$(git -C "$dir" rev-parse HEAD)" = "$CRISP_COMMIT" ] || { echo "CrispASR is not at $CRISP_COMMIT" >&2; exit 1; }
+  git -C "$dir" submodule update --quiet --init --recursive --depth 1
+  PKG_CONFIG_LIBDIR=/nonexistent "$CMAKE" -S "$dir" -B "$dir/build" -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF \
+    -DGGML_METAL=ON -DGGML_METAL_EMBED_LIBRARY=ON -DCRISPASR_BUILD_TESTS=OFF -DCRISPASR_OPUS=OFF -DCRISPASR_AMR=OFF \
+    "-DCMAKE_IGNORE_PREFIX_PATH=/opt/homebrew;/usr/local" \
+    -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=14.4 >/dev/null
+  "$CMAKE" --build "$dir/build" --config Release --target crispasr-cli -j "$(sysctl -n hw.ncpu)" >/dev/null
+  # only macOS's own libraries: a Homebrew one would be missing on the person's Mac
+  if otool -L "$dir/build/bin/crispasr" | tail -n +2 | grep -v -E '^[[:space:]]*(/System/|/usr/lib/)' | grep -q .; then
+    echo "crispasr links a library from outside macOS" >&2; otool -L "$dir/build/bin/crispasr" >&2; exit 1
+  fi
+  cp "$dir/build/bin/crispasr" "$crisp"
+  echo "built $crisp ($CRISP_TAG)"
 fi
 
 # Silero VAD for whisper-server (MIT, ggml-org/whisper-vad at a pinned commit): whisper only reads the stretches with

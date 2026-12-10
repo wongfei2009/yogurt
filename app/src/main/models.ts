@@ -31,6 +31,11 @@ export function modelFiles(catalog: Catalog, installed?: Installed, parakeetOff 
   return [
     ...(catalog.parakeet ? [{ id: catalog.parakeet.id, name: catalog.parakeet.name,
       purpose: msg('Transcribes English and 24 other languages.'), file: join('asr', fileNameFor(catalog.parakeet.url)), sha256: catalog.parakeet.sha256 }] : []),
+    // Nano and Qwen3-ASR (a Mac only): listed so the space they take is shown and can be freed
+    ...(catalog.crisp?.nano ? [{ id: catalog.crisp.nano.id, name: catalog.crisp.nano.name,
+      purpose: msg('Transcribes English and Japanese.'), file: join('asr', fileNameFor(catalog.crisp.nano.url)), sha256: catalog.crisp.nano.sha256 }] : []),
+    ...(catalog.crisp?.qwen ? [{ id: catalog.crisp.qwen.id, name: catalog.crisp.qwen.name,
+      purpose: msg('Transcribes Cantonese.'), file: join('asr', fileNameFor(catalog.crisp.qwen.url)), sha256: catalog.crisp.qwen.sha256 }] : []),
     ...catalog.asr.map(m => ({
       id: m.id, name: m.name, purpose: whisperPurpose(fileNameFor(m.url)), file: join('asr', fileNameFor(m.url)), sha256: m.sha256,
     })),
@@ -47,7 +52,7 @@ export function modelFiles(catalog: Catalog, installed?: Installed, parakeetOff 
 /** Selected models stay protected while idle too: a recording or queued job can load them at any time. */
 export function modelsInUse(installed?: Installed, loadedNotes?: string): string[] {
   if (!installed) return loadedNotes ? [loadedNotes] : []
-  return [installed.asr, installed.asrMulti, installed.parakeet, installed.lid, ...(installed.smallerAsr ?? []),
+  return [installed.asr, installed.asrMulti, installed.parakeet, installed.lid, installed.nano, installed.qwen, ...(installed.smallerAsr ?? []),
     installed.llm, installed.recommendedLlm, installed.embed, loadedNotes].filter((p): p is string => !!p)
 }
 

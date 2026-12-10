@@ -6,7 +6,10 @@ import { tokens } from './echo'
 import { joinSaid, unspaced } from '../../shared/said'
 import { isPromptEcho, isSilenceGuess, isSubtitleCredit, withoutPromptLabel } from './hallucination'
 import { isPhantom, lineLevel } from './phantom'
-import { engineFor, garbageSignal, garbageWatch, GARBAGE_MIN_CLEAR_MS, judgeable, parakeetCovers, parakeetPasses, parakeetSegments, shortAndUnsure, type Engine, type ParakeetToken } from './parakeet'
+import { engineFor, engineName, fastCovers, FAST_ENGINES, garbageSignal, garbageWatch, GARBAGE_MIN_CLEAR_MS, judgeable, parakeetPasses, parakeetSegments, shortAndUnsure, type Engine, type FastEngine, type ParakeetToken } from './parakeet'
+import { toHongKong } from './hk'
+import { CRISP_BLIP_LOGPROB, CRISP_NOTHING_LOGPROB, CRISP_UNSURE_LOGPROB, crispCode, crispSegments, crispSignal, type CrispAnswer, type CrispEngine } from './crisp'
+import { whisperTold } from '../../shared/spoken'
 
 /** What a chunk turns into: lines on meeting time. The meeting and the speaker are added where they are saved. */
 export type Line = Omit<Segment, 'id' | 'meetingId' | 'speaker'> & {
@@ -94,6 +97,9 @@ type Opts = Target & {
    * Multi-language whisper hears which language a track is in first. None: whisper reads everything, as before.
    */
   parakeet?: Target & {
+    /** Transcribe Nano (English, Japanese) and Qwen3-ASR (Cantonese) through CrispASR's server, where they are in (asr/crisp.ts) */
+    nano?: Target
+    qwen?: Target
     /**
      * a small whisper that hears which language a track is in while the main one (url, above) is a bigger model kept
      * for the languages Parakeet doesn't cover; none: the main whisper hears the language too
@@ -110,7 +116,7 @@ type Opts = Target & {
      * parakeet-server failed twice in a row on a track (it won't start, crashed, or answers with an error), so whisper
      * has the track for the rest of the meeting. never: it did not answer once in this meeting.
      */
-    onFailed?: (f: { track: Track; error: unknown; never: boolean }) => void
+    onFailed?: (f: { track: Track; error: unknown; never: boolean; /** which fast model (Parakeet when left out) */ engine?: FastEngine }) => void
     /** whisper has both tracks from now on: Parakeet can't keep up here and whisper can (asr/index.ts) */
     handedOff?: () => boolean
   }
@@ -213,6 +219,35 @@ export function createParakeetReader(t: Target, o: { signal?: AbortSignal; fetch
 }
 
 /**
+ * Sends a chunk to CrispASR's server (Nano or Qwen3-ASR) in the language given, and makes lines of its answer: one
+ * per sentence, the same shape Parakeet's have. Like Parakeet it takes no prompt and reads a partial the same way.
+ * A reading this unsure is nothing (CRISP_NOTHING_LOGPROB); flagged: unsure enough that whisper should read the chunk.
+ */
+export function createCrispReader(t: Target, engine: CrispEngine, o: { signal?: AbortSignal; fetchFn?: typeof fetch } = {}): (c: Chunk, opt?: { partial?: boolean }, language?: string) => Promise<ParakeetReading> {
+  return async (c, opt, language) => {
+    // one it reads, or another code (the speed check reads its English clip with each); none: the model's first language
+    const code = crispCode(engine, language) ?? (language && /^[a-z]{2,3}$/.test(language) ? language : engine === 'nano' ? 'en' : 'yue')
+    // at most 15 s a pass, like Parakeet's, put back on one clock
+    const body: CrispAnswer = { text: '', segments: [] }
+    for (const pass of parakeetPasses(c.samples)) {
+      const a = (await post(t, pass.samples, { language: code, response_format: 'json' }, { ...o, timed: !opt?.partial, name: 'crispasr' })) as CrispAnswer
+      const at = pass.offset / 16
+      body.text = joinSaid([body.text ?? '', String(a.text ?? '')])
+      for (const x of a.segments ?? []) body.segments!.push({ ...x, t0: at + Number(x.t0 ?? 0), t1: at + Number(x.t1 ?? x.t0 ?? 0) })
+    }
+    const signal = crispSignal(body)
+    const nothing = signal.meanLogprob !== null && signal.meanLogprob < CRISP_NOTHING_LOGPROB
+    // Cantonese as Hong Kong writes it: Qwen3-ASR writes it in Simplified characters
+    const hk = code === 'yue' ? toHongKong : (x: string) => x
+    const segments = nothing ? [] : crispSegments(body).map((x) => ({ ...x, text: hk(x.text) }))
+    const lines = linesOf(c, segments, '')
+    const spoken = (c.clearMs ?? 0) >= GARBAGE_MIN_CLEAR_MS ? c.clearMs! / 1000 : c.samples.length / 16000
+    const flagged = !nothing && signal.meanLogprob !== null && signal.meanLogprob < CRISP_UNSURE_LOGPROB
+    return { lines, text: joinSaid(lines.map((l) => l.text)), said: nothing ? '' : hk(String(body.text ?? '').trim()), flagged, meanLogprob: signal.meanLogprob, tokensPerSecond: spoken > 0 ? signal.tokens / spoken : 0 }
+  }
+}
+
+/**
  * Sends chunks to whisper-server's /inference. Auto-detecting the language on every short chunk flips on short sentences,
  * so once a track has been heard clearly in one language, later chunks on it are told that language.
  * An empty or garbled answer on a locked track asks again with the language open; the lock goes only if that hears something.
@@ -231,26 +266,38 @@ export function createTranscriber(o: Opts): Transcribe {
   /** lines in a row a locked track was clearly heard in another language */
   const strays: Partial<Record<Track, number>> = {}
   const pk = o.parakeet
-  const readParakeet = pk && createParakeetReader(pk, { signal: o.signal, fetchFn: o.fetchFn })
+  /** the fast models here, each with its reader (asr/parakeet.ts, asr/crisp.ts) */
+  const readers: Partial<Record<FastEngine, (c: Chunk, opt?: { partial?: boolean }, language?: string) => Promise<ParakeetReading>>> = {}
+  if (pk) {
+    readers.parakeet = createParakeetReader(pk, { signal: o.signal, fetchFn: o.fetchFn })
+    if (pk.nano) readers.nano = createCrispReader(pk.nano, 'nano', { signal: o.signal, fetchFn: o.fetchFn })
+    if (pk.qwen) readers.qwen = createCrispReader(pk.qwen, 'qwen', { signal: o.signal, fetchFn: o.fetchFn })
+  }
+  /** a fast model here knows this language (whether or not it still reads the track) */
+  const covered = (language: string | null | undefined): boolean => FAST_ENGINES.some((e) => !!readers[e] && fastCovers(e, language))
   /** whisper that hears a track's language (and reads it meanwhile): the small one where there is one */
   const hears: Target = pk?.lid ?? o
   const watch = garbageWatch<Track>()
-  /** tracks Parakeet could not read although their language was picked: whisper keeps them */
-  const fell: Partial<Record<Track, boolean>> = {}
+  /** per track, the fast models that gave it up (they failed, or could not read its language): the next one, or whisper, reads it */
+  const off: Partial<Record<Track, Set<FastEngine>>> = {}
+  const giveUp = (track: Track, e: FastEngine) => { (off[track] ??= new Set()).add(e) }
   /** with Parakeet: how much of an unlocked track was clearly heard in one language so far */
   const evidence: Partial<Record<Track, { language: string; ms: number }>> = {}
   const reader: Partial<Record<Track, Engine>> = {}
-  /** parakeet-server's failures in a row per track, and whether it ever answered in this meeting */
-  const failures: Partial<Record<Track, number>> = {}
-  let answered = false
+  /** each fast model's failures in a row per track, and whether it ever answered in this meeting */
+  const failures = new Map<string, number>()
+  const answered = new Set<FastEngine>()
   const toldUncovered = new Set<string>()
   const uncovered = (language: string) => {
     if (!pk || toldUncovered.has(language)) return
     toldUncovered.add(language)
     try { pk.onUncovered?.(language) } catch (e) { console.error('noting a language Parakeet does not cover failed', e) }
   }
+  /** who would read a track in this language now, without saying so */
+  const pick = (track: Track, language: string | undefined): Engine =>
+    engineFor({ parakeet: !!pk, nano: !!readers.nano, qwen: !!readers.qwen, language, fellBack: !!pk?.handedOff?.(), skip: off[track] }).engine
   const route = (track: Track, language: string | undefined): Engine => {
-    const r = engineFor({ parakeet: !!pk, language, fellBack: fell[track] || !!pk?.handedOff?.() })
+    const r = engineFor({ parakeet: !!pk, nano: !!readers.nano, qwen: !!readers.qwen, language, fellBack: !!pk?.handedOff?.(), skip: off[track] })
     // not known yet: whisper only hears the language, nobody has the track
     if (pk && language && reader[track] !== r.engine) { reader[track] = r.engine; try { pk.onEngine?.(track, r.engine, r.why) } catch (e) { console.error('telling who reads a track failed', e) } }
     return r.engine
@@ -258,52 +305,54 @@ export function createTranscriber(o: Opts): Transcribe {
 
   const call = async (c: Chunk, language: string, partial = false, guess = !partial, target: Target = o): Promise<{ lines: Line[]; text: string; language: string; prob: number }> => {
     const prompt = o.prompt?.() ?? ''
-    const fields: Record<string, string> = { response_format: 'verbose_json', language, temperature: '0.0', no_timestamps: 'false' }
+    // Cantonese goes to whisper as Chinese: only large-v3 knows it (shared/spoken.ts whisperTold)
+    const fields: Record<string, string> = { response_format: 'verbose_json', language: whisperTold(language), temperature: '0.0', no_timestamps: 'false' }
     // a partial is read once, greedily: a few times faster than the server's beam search, good enough for a first look
     if (partial) { fields.beam_size = '1'; fields.best_of = '1' }
     // a language guess nobody reads costs a second pass of the encoder, about a third of the request
     if (!guess) fields.no_language_probabilities = 'true'
     if (prompt) fields.prompt = prompt
     const body = (await post(target, c.samples, fields, { signal: o.signal, fetchFn: o.fetchFn, timed: !partial })) as Verbose
-    const lines = linesOf(c, body.segments ?? [], prompt)
+    let lines = linesOf(c, body.segments ?? [], prompt)
+    // Cantonese, which whisper writes as Chinese: in Hong Kong's characters, like Qwen3-ASR's lines
+    if (language === 'yue') lines = lines.map((l) => ({ ...l, text: toHongKong(l.text), ...(l.words ? { words: l.words.map((w) => ({ ...w, text: toHongKong(w.text) })) } : {}) }))
     return { lines, text: joinSaid(lines.map((l) => l.text)), language: body.detected_language ?? body.language ?? 'auto', prob: body.detected_language_probability ?? 0 }
   }
 
   /**
-   * Parakeet's reading of a finished chunk, or null when whisper should read it instead: it reads like a language
-   * Parakeet doesn't know, and the chunk is long enough to say so (5 s, with someone clearly talking).
+   * A fast model's reading, or 'failed' when its server would not give one (it won't start, crashed, answered with an
+   * error): whisper then reads the chunk, so no audio goes unread over it. Two failures in a row and that model gives
+   * the track up for the rest of the meeting (the next one that knows the language, or whisper, reads it).
    */
-  /**
-   * Parakeet's reading, or 'failed' when parakeet-server would not give one (it won't start, crashed, answered with an
-   * error): whisper then reads the chunk, so no audio goes unread over it. Two failures in a row and whisper keeps the
-   * track for the rest of the meeting.
-   */
-  const tryParakeet = async (c: Chunk, opt?: { partial?: boolean }): Promise<ParakeetReading | 'failed'> => {
+  const tryFast = async (e: FastEngine, c: Chunk, opt: { partial?: boolean } | undefined, language: string | undefined): Promise<ParakeetReading | 'failed'> => {
+    const key = `${c.track} ${e}`
     try {
-      const p = await readParakeet!(c, opt)
-      failures[c.track] = 0
-      answered = true
+      const p = await readers[e]!(c, opt, language)
+      failures.set(key, 0)
+      answered.add(e)
       return p
     } catch (error) {
       // stopped by the person: nothing failed
       o.signal?.throwIfAborted()
-      const n = (failures[c.track] = (failures[c.track] ?? 0) + 1)
+      const n = (failures.get(key) ?? 0) + 1
+      failures.set(key, n)
       const last = n >= PARAKEET_FAILURES
-      console.warn(`ASR ${c.track}: parakeet-server failed (${error instanceof Error ? error.message : String(error)}): whisper reads this chunk${last ? ', and the track for the rest of this meeting' : ''}`)
-      if (last && !fell[c.track]) {
-        fell[c.track] = true
-        try { pk!.onFailed?.({ track: c.track, error, never: !answered }) } catch (e) { console.error('telling that Parakeet failed did not work', e) }
+      const server = e === 'parakeet' ? 'parakeet-server' : `crispasr (${engineName(e)})`
+      console.warn(`ASR ${c.track}: ${server} failed (${error instanceof Error ? error.message : String(error)}): whisper reads this chunk${last ? `, and ${engineName(e)} gives the track up for the rest of this meeting` : ''}`)
+      if (last && !off[c.track]?.has(e)) {
+        giveUp(c.track, e)
+        try { pk!.onFailed?.({ track: c.track, error, never: !answered.has(e), engine: e }) } catch (err) { console.error('telling that Parakeet failed did not work', err) }
       }
       return 'failed'
     }
   }
   /**
-   * A short sound on the other side that Parakeet read unsurely (asr/parakeet.ts shortAndUnsure): whisper reads it
+   * A short sound on the other side that a fast model read unsurely (asr/parakeet.ts shortAndUnsure): whisper reads it
    * instead, and a system sound comes back empty. Not the mic: in a room Parakeet is unsure of real short lines too,
    * and whisper's detector misses some of them. Too short to say anything about the track's language.
    */
-  const withoutBlip = async (c: Chunk, p: ParakeetReading, language: string): Promise<ParakeetReading> => {
-    if (c.track !== 'them' || !p.text.trim() || !shortAndUnsure(c, p.meanLogprob)) return p
+  const withoutBlip = async (e: FastEngine, c: Chunk, p: ParakeetReading, language: string): Promise<ParakeetReading> => {
+    if (c.track !== 'them' || !p.text.trim() || !shortAndUnsure(c, p.meanLogprob, e === 'parakeet' ? undefined : CRISP_BLIP_LOGPROB)) return p
     try {
       const r = await call(c, language, false, false)
       // whisper's own made-up lines on a short sound: a stock line where Parakeet heard other words (asr/phantom.ts)
@@ -319,33 +368,43 @@ export function createTranscriber(o: Opts): Transcribe {
       return p
     }
   }
-  /** language: the one picked, or the one the track is locked on */
-  const viaParakeet = async (c: Chunk, language: string): Promise<ParakeetReading | null | 'failed'> => {
-    const p = await tryParakeet(c)
+  /**
+   * A fast model's reading of a finished chunk, null when whisper should read it instead (it reads like a language
+   * the model doesn't know, and the chunk is long enough to say so: 5 s, with someone clearly talking), or 'failed'.
+   * language: the one picked, or the one the track is locked on.
+   */
+  const viaFast = async (e: FastEngine, c: Chunk, language: string): Promise<ParakeetReading | null | 'failed'> => {
+    const p = await tryFast(e, c, undefined, language)
     if (p === 'failed') return p
-    if (!judgeable(c)) return withoutBlip(c, p, language)
+    if (!judgeable(c)) return withoutBlip(e, c, p, language)
     if (!p.flagged) { watch.saw(c.track, false); return p }
-    console.warn(`ASR ${c.track}: Parakeet's reading looks like a language it doesn't know (mean log-probability ${p.meanLogprob === null ? 'none' : p.meanLogprob.toFixed(2)}, ${p.tokensPerSecond.toFixed(1)} tokens a second): whisper reads this chunk`)
+    console.warn(`ASR ${c.track}: ${engineName(e)}'s reading looks like a language it doesn't know (mean log-probability ${p.meanLogprob === null ? 'none' : p.meanLogprob.toFixed(2)}, ${p.tokensPerSecond.toFixed(1)} tokens a second): whisper reads this chunk`)
     return null
   }
   /**
-   * whisper read a chunk Parakeet could not: did it hear a language Parakeet doesn't cover? Only then does the chunk
-   * count against Parakeet (in a noisy room it is unsure of a language it knows now and then). true: a few in a row,
-   * the track leaves Parakeet.
+   * whisper read a chunk a fast model could not: did it hear a language that model doesn't know? Only then does the
+   * chunk count against the model (in a noisy room it is unsure of a language it knows now and then). true: a few in a
+   * row, the model gives the track up.
    */
-  const givesUp = (c: Chunk, heard: string, prob: number): boolean => {
+  const givesUp = (e: FastEngine, c: Chunk, heard: string, prob: number): boolean => {
     // whisper only guessing (hold music, noise) says nothing about the language
-    if (heard === 'auto' || parakeetCovers(heard) || prob < MIN_LOCK_PROB) return false
+    // Cantonese goes to whisper as Chinese (whisperTold), so Chinese is what it hears there
+    if (heard === 'auto' || fastCovers(e, heard) || (e === 'qwen' && (heard === 'chinese' || heard === 'zh')) || prob < MIN_LOCK_PROB) return false
     const gaveUp = watch.saw(c.track, true)
-    if (gaveUp) { console.warn(`ASR ${c.track}: whisper hears ${heard} where Parakeet could not read, several chunks in a row: Parakeet leaves this track`); uncovered(heard) }
+    if (gaveUp) {
+      console.warn(`ASR ${c.track}: whisper hears ${heard} where ${engineName(e)} could not read, several chunks in a row: ${engineName(e)} leaves this track`)
+      giveUp(c.track, e)
+      if (!covered(heard)) uncovered(heard)
+    }
     return gaveUp
   }
 
   const read: Transcribe = async (c, opt) => {
     const forced = o.language?.()
     if (forced) {
-      if (route(c.track, forced) === 'parakeet') {
-        const p = opt?.partial ? await tryParakeet(c, opt) : await viaParakeet(c, forced)
+      const e = route(c.track, forced)
+      if (e !== 'whisper') {
+        const p = opt?.partial ? await tryFast(e, c, opt, forced) : await viaFast(e, c, forced)
         if (p && p !== 'failed') {
           if (!opt?.partial && p.text.trim()) o.onLanguage?.(c.track, languageName(forced), p.text.length, true)
           return p.lines
@@ -353,11 +412,11 @@ export function createTranscriber(o: Opts): Transcribe {
         if (p === null) {
           // whisper reads it in the language picked, and says which language it hears in the audio
           const r = await call(c, forced, false, true)
-          if (givesUp(c, r.language, r.prob)) { fell[c.track] = true; route(c.track, forced) }
+          if (givesUp(e, c, r.language, r.prob)) route(c.track, forced)
           if (r.text.trim() && !isGarbled(r.text)) o.onLanguage?.(c.track, languageName(forced), r.text.length, true)
           return r.lines
         }
-        // parakeet-server failed: whisper reads this chunk like any other in the language picked
+        // the fast model's server failed: whisper reads this chunk like any other in the language picked
         route(c.track, forced)
       }
       // the person said which language it is: nothing to detect, lock or look at again
@@ -366,44 +425,48 @@ export function createTranscriber(o: Opts): Transcribe {
       return r.lines
     }
     const had = locked[c.track]
-    /** Parakeet has this track but not this chunk: whisper reads it with the language open, and the lock stays */
+    /** a fast model has this track but not this chunk: whisper reads it with the language open, and the lock stays */
     let aside = false
-    if (had && route(c.track, had) === 'parakeet') {
-      const p = opt?.partial ? await tryParakeet(c, opt) : await viaParakeet(c, had)
+    /** the fast model that set this chunk aside */
+    let asideBy: FastEngine | undefined
+    const e = had ? route(c.track, had) : 'whisper'
+    if (had && e !== 'whisper') {
+      const p = opt?.partial ? await tryFast(e, c, opt, had) : await viaFast(e, c, had)
       if (p && p !== 'failed') {
         if (!opt?.partial && p.text.trim()) o.onLanguage?.(c.track, had, p.text.length, true)
         return p.lines
       }
-      // unsure of the language: whisper hears it again. parakeet-server failed: whisper reads it in the locked language
-      if (p === null) aside = true
+      // unsure of the language: whisper hears it again. The server failed: whisper reads it in the locked language
+      if (p === null) { aside = true; asideBy = e }
       else route(c.track, had)
     }
     // a partial neither locks the language nor counts towards it: the finished line does
     if (opt?.partial) return (await call(c, had ?? 'auto', true, false, had ? o : hears)).lines
     let r = await call(c, aside || !had ? 'auto' : had, false, true, aside || !had ? hears : o)
     if (pk && (aside || !had) && r.language !== 'auto' && r.text.trim()) {
-      if (parakeetCovers(r.language) && !aside && r.prob >= MIN_LOCK_PROB) {
-        // whisper clearly heard a language Parakeet covers: Parakeet's reading of the chunk is the better one, unless
-        // it looks unsure itself (the track is not locked yet, so even a short chunk's doubt counts here)
-        const p = fell[c.track] ? 'failed' : await tryParakeet(c)
+      if (covered(r.language) && !aside && r.prob >= MIN_LOCK_PROB) {
+        // whisper clearly heard a language a fast model covers: its reading of the chunk is the better one, unless it
+        // looks unsure itself (the track is not locked yet, so even a short chunk's doubt counts here)
+        const f = pick(c.track, r.language)
+        const p = f === 'whisper' ? 'failed' : await tryFast(f, c, undefined, r.language)
         if (p !== 'failed' && p.text.trim() && !p.flagged) r = { ...r, lines: p.lines, text: p.text }
-      } else if (!parakeetCovers(r.language) && !isGarbled(r.text) && r.prob >= MIN_LOCK_PROB) uncovered(r.language)
-      if (!parakeetCovers(r.language) && pk.lid && !isGarbled(r.text)) {
+      } else if (!covered(r.language) && !isGarbled(r.text) && r.prob >= MIN_LOCK_PROB) uncovered(r.language)
+      if (!covered(r.language) && pk.lid && !isGarbled(r.text)) {
         // the small whisper only heard which language it is: the bigger one reads it
         const again = await call(c, r.language)
         if (again.text.trim() && !isGarbled(again.text)) r = { ...again, language: r.language, prob: Math.max(again.prob, r.prob) }
       }
     }
     if (aside) {
-      if (!givesUp(c, r.language, r.prob)) {
+      if (!givesUp(asideBy!, c, r.language, r.prob)) {
         if (r.language !== 'auto' && r.text.trim() && !isGarbled(r.text)) o.onLanguage?.(c.track, r.language, r.text.length, true)
         return r.lines
       }
-      // a few in a row in a language Parakeet doesn't cover: the track is heard again from scratch, like one never
+      // a few in a row in a language the model doesn't know: the track is heard again from scratch, like one never
       // locked, starting with this chunk
       delete locked[c.track]; delete evidence[c.track]; delete reader[c.track]
     }
-    /** the lock this chunk was read under (none once Parakeet gave the track up) */
+    /** the lock this chunk was read under (none once the fast model gave the track up) */
     const was = aside ? undefined : had
     if (was && isGarbled(r.text)) {
       const open = await call(c, 'auto')
@@ -422,11 +485,11 @@ export function createTranscriber(o: Opts): Transcribe {
     } else if (r.language === was) strays[c.track] = 0
     if (r.language !== 'auto' && r.text.trim() && !isGarbled(r.text)) o.onLanguage?.(c.track, r.language, r.text.length, !!was)
     if (!locked[c.track] && r.language !== 'auto' && r.prob >= MIN_LOCK_PROB && !isGarbled(r.text) && tokens(r.text).length >= MIN_LOCK_TOKENS) {
-      const e = evidence[c.track]?.language === r.language ? evidence[c.track]! : { language: r.language, ms: 0 }
-      e.ms += c.samples.length / 16
-      evidence[c.track] = e
+      const ev = evidence[c.track]?.language === r.language ? evidence[c.track]! : { language: r.language, ms: 0 }
+      ev.ms += c.samples.length / 16
+      evidence[c.track] = ev
       // without Parakeet the first clear chunk locks, as it always did
-      if (!pk || e.ms >= PARAKEET_LOCK_MS) { locked[c.track] = r.language; delete evidence[c.track]; lockedOn(c.track, r.language) }
+      if (!pk || ev.ms >= PARAKEET_LOCK_MS) { locked[c.track] = r.language; delete evidence[c.track]; lockedOn(c.track, r.language) }
     }
     return r.lines
   }
@@ -449,6 +512,6 @@ export function createTranscriber(o: Opts): Transcribe {
   function lockedOn(track: Track, language: string) {
     if (!pk) return
     watch.reset(track)
-    if (route(track, language) === 'whisper' && !parakeetCovers(language)) uncovered(language)
+    if (route(track, language) === 'whisper' && !covered(language)) uncovered(language)
   }
 }

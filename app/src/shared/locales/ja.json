@@ -988,5 +988,7 @@
   "Starts with call": "通話と同時に開始",
   "Don't start automatically": "自動で開始しない",
   "Calendar changed. Start manually.": "予定が変更されました。手動で開始してください。",
-  "Couldn't start automatically.": "自動開始に失敗しました。"
+  "Couldn't start automatically.": "自動開始に失敗しました。",
+  "Transcribes English and Japanese.": "英語と日本語を文字に起こします。",
+  "Transcribes Cantonese.": "広東語を文字に起こします。"
 }

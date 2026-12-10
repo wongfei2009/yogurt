@@ -1045,5 +1045,7 @@
   "Starts with call": "Begint met het gesprek",
   "Don't start automatically": "Niet automatisch starten",
   "Calendar changed. Start manually.": "Afspraak gewijzigd. Start handmatig.",
-  "Couldn't start automatically.": "Automatisch starten mislukt."
+  "Couldn't start automatically.": "Automatisch starten mislukt.",
+  "Transcribes English and Japanese.": "Transcribeert Engels en Japans.",
+  "Transcribes Cantonese.": "Transcribeert Kantonees."
 }

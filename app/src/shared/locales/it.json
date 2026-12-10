@@ -1066,5 +1066,7 @@
   "Starts with call": "Inizia con la chiamata",
   "Don't start automatically": "Non avviare automaticamente",
   "Calendar changed. Start manually.": "Evento modificato. Avvia manualmente.",
-  "Couldn't start automatically.": "Avvio automatico non riuscito."
+  "Couldn't start automatically.": "Avvio automatico non riuscito.",
+  "Transcribes English and Japanese.": "Trascrive inglese e giapponese.",
+  "Transcribes Cantonese.": "Trascrive il cantonese."
 }

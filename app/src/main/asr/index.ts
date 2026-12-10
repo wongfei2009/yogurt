@@ -12,11 +12,12 @@ import { echoConfidence } from './echo'
 import { appleSpeechAvailable, installSpeechLocale, readSpeechLocales, speechDisagrees, speechFits, wantedSpeechLocale, type SpeechHost, type SpeechLocales } from './appleSpeech'
 import { whisperLanguage, type Spoken } from '../../shared/spoken'
 import { basename, dirname, join } from 'node:path'
-import { createWhisperServer, parakeetServerPath, recoverer, vadModelPath, whisperServerPath, type WhisperServer } from './server'
+import { createWhisperServer, crispServerPath, parakeetServerPath, recoverer, vadModelPath, whisperServerPath, type WhisperServer } from './server'
 import { clipStart, hearsClip } from './speedCheck'
 import { MissingDictationModel } from '../../shared/dictation'
-import { createParakeetReader, createTranscriber, type Line, type Target, type Transcribe } from './transcribe'
-import { engineFor, parakeetCovers } from './parakeet'
+import { createCrispReader, createParakeetReader, createTranscriber, type Line, type Target, type Transcribe } from './transcribe'
+import { engineFor, engineName, type Engine, type FastEngine } from './parakeet'
+import type { CrispEngine } from './crisp'
 import { meetingWords, respell, whisperPrompt } from '../vocab'
 import type { TranscriptPartial } from '../../shared/types'
 import { hasVoice, type Chunk } from './chunker'
@@ -113,14 +114,24 @@ type SessionStore = Pick<Store, 'updateMeeting'> & Partial<Pick<Store, 'segments
  * The speech servers while meetings need them: whisper (the model for this computer), and with Parakeet in use
  * parakeet-server and, where the main whisper is a bigger model, a small whisper that hears which language a track is in.
  */
-type Slot = 'whisper' | 'parakeet' | 'lid'
+type Slot = 'whisper' | 'parakeet' | 'lid' | CrispEngine
 /**
  * parakeet-server never answered in a meeting (it won't start here): the next meetings start on whisper instead of
  * finding that out again. Only until Yogurt is started again, when it gets another try.
  */
 let parakeetTrouble: string | null = null
+/** the same for Nano and Qwen3-ASR (crispasr): Parakeet or whisper reads their languages until Yogurt is started again */
+const crispTrouble = new Map<CrispEngine, string>()
 /** for tests */
-export const forgetParakeetTrouble = (): void => { parakeetTrouble = null }
+export const forgetParakeetTrouble = (): void => { parakeetTrouble = null; crispTrouble.clear() }
+/** the fast models a meeting or a dictation may use now: Parakeet's paths, less a CrispASR model that would not answer */
+type FastModels = { model: string; lid: string; nano?: string; qwen?: string }
+const usable = (pk: FastModels | undefined): FastModels | undefined => pk && {
+  ...pk, ...(crispTrouble.has('nano') ? { nano: undefined } : {}), ...(crispTrouble.has('qwen') ? { qwen: undefined } : {}),
+}
+/** who would read a language picked (none: Multi-language, where whisper hears it first) with these models */
+const firstReader = (pk: FastModels, told: string | undefined): Engine =>
+  engineFor({ parakeet: true, nano: !!pk.nano, qwen: !!pk.qwen, language: told }).engine
 const servers = new Map<Slot, { srv: WhisperServer; key: string }>()
 const sessions = new Map<string, Session>()
 let deferredInput: { id: string; live: NonNullable<Session['live']> } | undefined
@@ -169,7 +180,7 @@ export async function readDictation(samples: Float32Array, o: { signal?: AbortSi
   const model = p?.modelPath()
   if (!p || !model) throw new MissingDictationModel()
   const told = whisperLanguage(spokenNow())
-  const pk = parakeetTrouble ? undefined : p.parakeet?.()
+  const pk = parakeetTrouble ? undefined : usable(p.parakeet?.())
   const pidBeside = (name: string) => (p.pidFile ? join(dirname(p.pidFile), name) : undefined)
   // A meeting is being transcribed: dictation borrows its servers as they are. Asking for a different model would stop
   // the meeting's server (one that moved to a smaller model when the computer fell behind), and restarting one after a
@@ -178,7 +189,15 @@ export async function readDictation(samples: Float32Array, o: { signal?: AbortSi
   const borrow = (slot: Slot, make: () => WhisperServer) => (meeting && servers.get(slot)?.srv) || make()
   const recover = (srv: WhisperServer) => meeting ? async () => false : (reason: 'gone' | 'timeout', used?: string) => recoverer(srv)(reason, used)
   try {
-    if (pk && (!told || parakeetCovers(told))) {
+    // a language picked that Nano or Qwen3-ASR reads: it reads the dictation too
+    const crisp = pk && told ? firstReader(pk, told) : 'whisper'
+    if (pk && (crisp === 'nano' || crisp === 'qwen')) {
+      const model = pk[crisp]!
+      const srv = borrow(crisp, () => serverFor(model, pidBeside(`crispasr-${crisp}.pid`), p.server, { slot: crisp }))
+      const r = await createCrispReader({ url: () => srv.url(), recover: recover(srv) }, crisp, { signal: o.signal })({ track: 'me', startMs: 0, samples }, undefined, told)
+      if (!r.flagged) return r.said || r.text
+    }
+    if (pk && (!told || firstReader({ model: pk.model, lid: pk.lid }, told) === 'parakeet')) {
       const srv = borrow('parakeet', () => serverFor(pk.model, pidBeside('parakeet-server.pid'), p.server, { slot: 'parakeet' }))
       const read = createParakeetReader({ url: () => srv.url(), recover: recover(srv) }, { signal: o.signal })
       const r = await read({ track: 'me', startMs: 0, samples })
@@ -202,9 +221,11 @@ export function warmDictation(): Promise<void> | undefined {
   const model = p?.modelPath()
   if (isFake() || !p || !model || sessions.size > 0) return undefined
   const told = whisperLanguage(spokenNow())
-  const pk = parakeetTrouble ? undefined : p.parakeet?.()
+  const pk = parakeetTrouble ? undefined : usable(p.parakeet?.())
   const pidBeside = (name: string) => (p.pidFile ? join(dirname(p.pidFile), name) : undefined)
-  const srv = pk && (!told || parakeetCovers(told))
+  const first = pk ? firstReader(pk, told) : 'whisper'
+  const srv = pk && (first === 'nano' || first === 'qwen') ? serverFor(pk[first]!, pidBeside(`crispasr-${first}.pid`), p.server, { slot: first })
+    : pk && (!told || first === 'parakeet')
     ? serverFor(pk.model, pidBeside('parakeet-server.pid'), p.server, { slot: 'parakeet' })
     : serverFor(model, p.pidFile, p.server)
   if (srv.ready) return undefined
@@ -234,6 +255,8 @@ function serverFor(model: string, pidFile: string | undefined, make?: (model: st
   // Parakeet: Metal on a Mac; on Windows and Linux always the processor, where it was timed (never Vulkan, which nobody measured)
   const srv = make ? make(model, pidFile)
     : slot === 'parakeet' ? createWhisperServer({ binary: parakeetServerPath(), engine: 'parakeet', model, pidFile, cpuOnly: process.platform !== 'darwin' })
+    // Nano and Qwen3-ASR: CrispASR's server, Metal on a Mac (the only place they run for now)
+    : slot === 'nano' || slot === 'qwen' ? createWhisperServer({ binary: crispServerPath(), engine: 'crisp', model, pidFile })
     : createWhisperServer({ binary: whisperServerPath(), model, pidFile, vadModel: vadModelPath(), gpuFallback: process.platform !== 'darwin' && !o.keepCpu, cpuOnly: o.cpuOnly || o.keepCpu, onGpuOff: () => gpuOffListener?.(), checkGpu: async (url) => { const clip = clipStart(); return !clip || hearsClip(url, clip) } })
   servers.set(slot, { srv, key })
   return srv
@@ -282,7 +305,7 @@ export function hookTranscription(p: {
    * Parakeet for the languages it covers, once setup has it downloaded and checked (and fast enough here): its model, and
    * the small whisper that hears which language a track is in. Nothing: whisper reads everything, as before.
    */
-  parakeet?: () => { model: string; lid: string } | undefined
+  parakeet?: () => FastModels | undefined
   /** why Parakeet is switched off (YOGURT_ASR=whisper), for the log; null: it is not */
   parakeetOff?: () => string | null
   /** a track was heard in a language Parakeet doesn't cover: a bigger whisper may be fetched for the next meetings */
@@ -357,21 +380,27 @@ export function hookTranscription(p: {
         srv.resetBudget()
         // no other meeting on it: a graphics card set aside earlier gets another chance (#156: it stayed off until a restart)
         if (!sessions.size) srv.gpuAgain(later ? 'a saved recording' : 'a new meeting')
-        const pk = parakeetTrouble ? undefined : p.parakeet?.()
+        const pk = parakeetTrouble ? undefined : usable(p.parakeet?.())
         const told = options?.language ?? whisperLanguage(spokenNow())
         const pidBeside = (name: string) => (p.pidFile ? join(dirname(p.pidFile), name) : undefined)
         const pkSrv = pk && serverFor(pk.model, pidBeside('parakeet-server.pid'), p.server, { slot: 'parakeet' })
+        // Nano and Qwen3-ASR, where they are in: CrispASR's server, one per model (asr/crisp.ts)
+        const crispSrv: Partial<Record<CrispEngine, WhisperServer>> = {}
+        for (const e of ['nano', 'qwen'] as const) { const m = pk?.[e]; if (m) crispSrv[e] = serverFor(m, pidBeside(`crispasr-${e}.pid`), p.server, { slot: e }) }
+        for (const x of Object.values(crispSrv)) x.resetBudget()
+        const first = pk ? firstReader(pk, told) : 'whisper'
         // the small whisper, where the main one is a bigger model: on the processor on Windows and Linux (it is tiny, and the graphics card stays the main whisper's)
         const lidSrv = pk && pk.lid !== model ? serverFor(pk.lid, pidBeside('whisper-server-lid.pid'), p.server, { slot: 'lid', keepCpu: process.platform !== 'darwin' }) : undefined
         pkSrv?.resetBudget(); lidSrv?.resetBudget()
         // which engine and why, for reports: the kill switch, Parakeet not there yet, or who reads what
         console.info('ASR', `${later ? 'a saved recording' : 'meeting start'}: ${!pk ? `whisper (${basename(model)}) reads every language: ${p.parakeetOff?.() ?? (parakeetTrouble && `parakeet-server failed earlier (${parakeetTrouble}); it is tried again when Yogurt is next started`) ?? 'Parakeet is not in use on this computer (not downloaded and checked yet, or too slow here)'}`
-          : told ? (parakeetCovers(told) ? `Parakeet (${basename(pk.model)}) reads both tracks, the language is given as ${told}; whisper (${basename(model)}) stands by` : `whisper (${basename(model)}) reads both tracks: Parakeet does not know ${told}`)
-          : `Multi-language: whisper (${basename(pk.lid)}) hears each track's language first, then Parakeet (${basename(pk.model)}) reads the languages it covers and whisper (${basename(model)}) the rest`}`)
+          : told ? (first !== 'whisper' ? `${engineName(first)} (${basename(first === 'parakeet' ? pk.model : pk[first]!)}) reads both tracks, the language is given as ${told}; whisper (${basename(model)}) stands by` : `whisper (${basename(model)}) reads both tracks: Parakeet does not know ${told}`)
+          : `Multi-language: whisper (${basename(pk.lid)}) hears each track's language first, then ${[pk.nano && 'Transcribe Nano', pk.qwen && 'Qwen3-ASR', 'Parakeet'].filter(Boolean).join(', ')} (${basename(pk.model)}) ${pk.nano || pk.qwen ? 'read the languages they cover' : 'reads the languages it covers'} and whisper (${basename(model)}) the rest`}`)
         // the models take a few seconds to load: start now, so the first chunk does not wait for them (not for a meeting read after it ends)
         if (!pk) { if (later || !p.afterMeeting?.()) url(srv).catch((e) => console.error('whisper-server did not start', e)) }
         else {
-          if (!told || parakeetCovers(told)) url(pkSrv!).catch((e) => console.error('parakeet-server did not start', e))
+          if (first === 'nano' || first === 'qwen') url(crispSrv[first]!).catch((e) => console.error('crispasr did not start', e))
+          else if (!told || first === 'parakeet') url(pkSrv!).catch((e) => console.error('parakeet-server did not start', e))
           // the whisper that hears languages (Multi-language only); the bigger one starts when a track needs it
           if (!told) url(lidSrv ?? srv).catch((e) => console.error('whisper-server did not start', e))
         }
@@ -426,15 +455,23 @@ export function hookTranscription(p: {
         }
         // parakeet-server that can't be brought back pauses nothing: the transcriber hands its chunks, then its track, to whisper
         const pkTarget = pkSrv && { ...beside(pkSrv, 'parakeet-server', parakeetSlow), recover: (reason: 'gone' | 'timeout', used?: string) => recoverer(pkSrv, { slow: () => { if (!later && pkSrv.tooSlow) parakeetSlow('parakeet-server on the processor is slower than the audio') } })(reason, used) }
+        const crispTargets: Partial<Record<CrispEngine, Target>> = {}
+        for (const [e, x] of Object.entries(crispSrv) as Array<[CrispEngine, WhisperServer]>) crispTargets[e] = { ...beside(x, `crispasr (${engineName(e)})`, parakeetSlow), recover: (reason: 'gone' | 'timeout', used?: string) => recoverer(x)(reason, used) }
         const parakeet = pkTarget && {
           ...pkTarget, ...(lidSrv ? { lid: beside(lidSrv, 'whisper-server') } : {}), handedOff: () => handedOff,
-          onFailed: (f: { track: Track; error: unknown; never: boolean }) => {
+          ...crispTargets,
+          onFailed: (f: { track: Track; error: unknown; never: boolean; engine?: FastEngine }) => {
             const why = f.error instanceof Error ? f.error.message : String(f.error)
+            if (f.engine === 'nano' || f.engine === 'qwen') {
+              // Parakeet or whisper reads its languages; only a model that never answered is set aside for the next meetings
+              if (f.never && !crispTrouble.has(f.engine)) { crispTrouble.set(f.engine, why); console.warn('ASR', `crispasr (${engineName(f.engine)}) never answered in this meeting (${why}): the next meetings go without it, and it is tried again when Yogurt is next started`) }
+              return
+            }
             if (f.never && !parakeetTrouble) { parakeetTrouble = why; console.warn('ASR', `parakeet-server never answered in this meeting (${why}): the next meetings start on whisper, and it is tried again when Yogurt is next started`) }
             try { p.wantWhisper?.() } catch (e) { console.error('asking for the bigger whisper failed', e) }
           },
           onEngine: (track: Track, engine: string, why: string) => {
-            console.info('ASR', `${track}: ${engine === 'parakeet' ? 'Parakeet' : 'whisper'} reads this track: ${why}`)
+            console.info('ASR', `${track}: ${engineName(engine as Engine)} reads this track: ${why}`)
             // the small whisper is all there is yet: this meeting is read again once the bigger one is in
             if (engine === 'whisper' && !later && pk!.lid === model) { try { p.weakWhisper?.(id) } catch (e) { console.error('noting a meeting to read again failed', e) } }
             // whisper can't keep up live on this computer (the speed check): the track's meeting is read from its recording

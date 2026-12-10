@@ -988,5 +988,7 @@
   "Starts with call": "Mulai bersama panggilan",
   "Don't start automatically": "Jangan mulai otomatis",
   "Calendar changed. Start manually.": "Acara berubah. Mulai manual.",
-  "Couldn't start automatically.": "Gagal mulai otomatis."
+  "Couldn't start automatically.": "Gagal mulai otomatis.",
+  "Transcribes English and Japanese.": "Mentranskripsikan bahasa Inggris dan Jepang.",
+  "Transcribes Cantonese.": "Mentranskripsikan bahasa Kanton."
 }

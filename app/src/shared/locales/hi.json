@@ -1030,5 +1030,7 @@
   "Starts with call": "कॉल के साथ शुरू होगा",
   "Don't start automatically": "अपने आप शुरू न करें",
   "Calendar changed. Start manually.": "इवेंट बदल गया। खुद शुरू करें।",
-  "Couldn't start automatically.": "अपने आप शुरू नहीं हो सका।"
+  "Couldn't start automatically.": "अपने आप शुरू नहीं हो सका।",
+  "Transcribes English and Japanese.": "अंग्रेज़ी और जापानी का ट्रांसक्रिप्शन करता है।",
+  "Transcribes Cantonese.": "कैंटोनीज़ का ट्रांसक्रिप्शन करता है।"
 }

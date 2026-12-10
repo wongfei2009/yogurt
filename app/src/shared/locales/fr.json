@@ -1063,5 +1063,7 @@
   "Starts with call": "Démarre avec l’appel",
   "Don't start automatically": "Ne pas démarrer automatiquement",
   "Calendar changed. Start manually.": "Événement modifié. Démarrez manuellement.",
-  "Couldn't start automatically.": "Échec du démarrage automatique."
+  "Couldn't start automatically.": "Échec du démarrage automatique.",
+  "Transcribes English and Japanese.": "Transcrit l’anglais et le japonais.",
+  "Transcribes Cantonese.": "Transcrit le cantonais."
 }

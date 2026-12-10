@@ -1021,5 +1021,7 @@
   "Starts with call": "Aramayla başlar",
   "Don't start automatically": "Otomatik başlatma",
   "Calendar changed. Start manually.": "Etkinlik değişti. Elle başlatın.",
-  "Couldn't start automatically.": "Otomatik başlatma başarısız."
+  "Couldn't start automatically.": "Otomatik başlatma başarısız.",
+  "Transcribes English and Japanese.": "İngilizce ve Japonca konuşmayı yazıya döker.",
+  "Transcribes Cantonese.": "Kantonca konuşmayı yazıya döker."
 }

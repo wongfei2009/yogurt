@@ -25,7 +25,7 @@ function fakeServers() {
   return { made, make, of: (model: string) => made.filter((m) => m.model === model) }
 }
 
-function hooks(o: { whisper: string; parakeet?: { model: string; lid: string }; spoken?: Spoken; off?: string | null; afterMeeting?: boolean }) {
+function hooks(o: { whisper: string; parakeet?: { model: string; lid: string; nano?: string; qwen?: string }; spoken?: Spoken; off?: string | null; afterMeeting?: boolean }) {
   const s = fakeServers()
   const starts: Array<(m: Meeting) => void> = [], stops: Array<(m: Meeting) => void> = []
   const warns: string[] = []
@@ -42,6 +42,40 @@ function asrLog() {
   const spy = vi.spyOn(console, 'info').mockImplementation(() => {})
   return { lines: () => spy.mock.calls.filter((a) => a[0] === 'ASR').map((a) => String(a[1])), restore: () => spy.mockRestore() }
 }
+
+describe('a meeting with Nano and Qwen3-ASR', () => {
+  const models = { model: '/m/pk.bin', lid: '/m/ggml-base-q5_1.bin', nano: '/m/cohere-transcribe-2-nano-q8_0.gguf', qwen: '/m/qwen3-asr-0.6b-q8_0.gguf' }
+  it('English only: Nano is warmed up on its own crispasr, and neither Parakeet nor whisper is started', async () => {
+    const log = asrLog()
+    try {
+      const h = hooks({ whisper: '/m/ggml-base-q5_1.bin', parakeet: models })
+      const m = meeting()
+      h.begin(m)
+      expect(h.s.of(models.nano)[0]).toMatchObject({ urls: 1, pidFile: join('/profile', 'crispasr-nano.pid') })
+      expect(h.s.of(models.model).reduce((n, x) => n + x.urls, 0)).toBe(0)
+      expect(h.s.of(models.qwen).reduce((n, x) => n + x.urls, 0)).toBe(0)
+      expect(h.s.of('/m/ggml-base-q5_1.bin').reduce((n, x) => n + x.urls, 0)).toBe(0)
+      expect(log.lines().find((l) => l.startsWith('meeting start'))).toMatch(/Transcribe Nano \(cohere-transcribe-2-nano-q8_0\.gguf\) reads both tracks, the language is given as en/)
+      await h.end(m)
+    } finally { log.restore() }
+  })
+  it('Cantonese: Qwen3-ASR is warmed up', async () => {
+    const h = hooks({ whisper: '/m/ggml-base-q5_1.bin', parakeet: models, spoken: 'yue' })
+    const m = meeting()
+    h.begin(m)
+    expect(h.s.of(models.qwen)[0]).toMatchObject({ urls: 1, pidFile: join('/profile', 'crispasr-qwen.pid') })
+    expect(h.s.of(models.nano).reduce((n, x) => n + x.urls, 0)).toBe(0)
+    await h.end(m)
+  })
+  it('German: Parakeet, as before', async () => {
+    const h = hooks({ whisper: '/m/ggml-base-q5_1.bin', parakeet: models, spoken: 'de' })
+    const m = meeting()
+    h.begin(m)
+    expect(h.s.of(models.model)[0].urls).toBe(1)
+    expect(h.s.of(models.nano).reduce((n, x) => n + x.urls, 0)).toBe(0)
+    await h.end(m)
+  })
+})
 
 describe('a meeting with Parakeet', () => {
   it('English only: parakeet-server is warmed up, whisper is not started at all, and the log says who reads and why', async () => {

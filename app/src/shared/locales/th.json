@@ -988,5 +988,7 @@
   "Starts with call": "เริ่มพร้อมการโทร",
   "Don't start automatically": "ไม่เริ่มอัตโนมัติ",
   "Calendar changed. Start manually.": "กิจกรรมเปลี่ยนแล้ว เริ่มด้วยตนเอง",
-  "Couldn't start automatically.": "เริ่มอัตโนมัติไม่สำเร็จ"
+  "Couldn't start automatically.": "เริ่มอัตโนมัติไม่สำเร็จ",
+  "Transcribes English and Japanese.": "ถอดความภาษาอังกฤษและภาษาญี่ปุ่น",
+  "Transcribes Cantonese.": "ถอดความภาษากวางตุ้ง"
 }

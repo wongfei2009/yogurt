@@ -4,9 +4,13 @@
  * translates a line into a language it wrongly guessed); Multi-language leaves whisper to hear which it is.
  * Not the interface's language, and not the one the notes are written in.
  */
-/** whisper's language codes (whisper.cpp's g_lang, less Cantonese, which large-v3 added), English first */
+/**
+ * The languages one can pick: whisper's codes (whisper.cpp's g_lang), English first, and Cantonese. Cantonese is
+ * Qwen3-ASR's on a Mac that has it (asr/crisp.ts); whisper is told Chinese for it (whisperTold), since only large-v3
+ * knows Cantonese and the smaller models have no token for it.
+ */
 export const WHISPER_CODES = [
-  'en', 'zh', 'de', 'es', 'ru', 'ko', 'fr', 'ja', 'pt', 'tr', 'pl', 'ca', 'nl', 'ar', 'sv', 'it', 'id', 'hi', 'fi', 'vi',
+  'en', 'zh', 'yue', 'de', 'es', 'ru', 'ko', 'fr', 'ja', 'pt', 'tr', 'pl', 'ca', 'nl', 'ar', 'sv', 'it', 'id', 'hi', 'fi', 'vi',
   'he', 'uk', 'el', 'ms', 'cs', 'ro', 'da', 'hu', 'ta', 'no', 'th', 'ur', 'hr', 'bg', 'lt', 'la', 'mi', 'ml', 'cy', 'sk',
   'te', 'fa', 'lv', 'bn', 'sr', 'az', 'sl', 'kn', 'et', 'mk', 'br', 'eu', 'is', 'hy', 'ne', 'mn', 'bs', 'kk', 'sq', 'sw',
   'gl', 'mr', 'pa', 'si', 'km', 'sn', 'yo', 'so', 'af', 'oc', 'ka', 'be', 'tg', 'sd', 'gu', 'am', 'yi', 'lo', 'uz', 'fo',
@@ -21,6 +25,8 @@ export const isSpoken = (v: unknown): v is Spoken => v === 'multi' || (WHISPER_C
 export const spokenOf = (v: unknown): Spoken => (isSpoken(v) ? v : 'en')
 /** what whisper is told for each chunk: the language picked, or nothing (it detects, then keeps each track's language) */
 export const whisperLanguage = (s: Spoken): string | undefined => (s === 'multi' ? undefined : s)
+/** the code whisper-server itself is sent: Cantonese as Chinese, which every whisper model knows */
+export const whisperTold = (code: string): string => (code === 'yue' ? 'zh' : code)
 
 /** the ISO 639-1 code a locale starts with, for whisper's codes that differ from it */
 const ISO: Record<string, string> = { jw: 'jv', no: 'nb' }

@@ -1036,5 +1036,7 @@
   "Starts with call": "Magsisimula kasabay ng tawag",
   "Don't start automatically": "Huwag awtomatikong simulan",
   "Calendar changed. Start manually.": "Nagbago ang iskedyul. Manu-manong simulan.",
-  "Couldn't start automatically.": "Nabigo ang awtomatikong pagsisimula."
+  "Couldn't start automatically.": "Nabigo ang awtomatikong pagsisimula.",
+  "Transcribes English and Japanese.": "Nagta-transcribe ng English at Japanese.",
+  "Transcribes Cantonese.": "Nagta-transcribe ng Cantonese."
 }

@@ -988,5 +988,7 @@
   "Starts with call": "Bắt đầu cùng cuộc gọi",
   "Don't start automatically": "Không tự động bắt đầu",
   "Calendar changed. Start manually.": "Sự kiện đã đổi. Bắt đầu thủ công.",
-  "Couldn't start automatically.": "Tự động bắt đầu thất bại."
+  "Couldn't start automatically.": "Tự động bắt đầu thất bại.",
+  "Transcribes English and Japanese.": "Chép lời tiếng Anh và tiếng Nhật.",
+  "Transcribes Cantonese.": "Chép lời tiếng Quảng Đông."
 }

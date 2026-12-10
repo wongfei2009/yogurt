@@ -1045,5 +1045,7 @@
   "Starts with call": "Startar med samtalet",
   "Don't start automatically": "Starta inte automatiskt",
   "Calendar changed. Start manually.": "Händelsen ändrades. Starta manuellt.",
-  "Couldn't start automatically.": "Automatisk start misslyckades."
+  "Couldn't start automatically.": "Automatisk start misslyckades.",
+  "Transcribes English and Japanese.": "Transkriberar engelska och japanska.",
+  "Transcribes Cantonese.": "Transkriberar kantonesiska."
 }

@@ -20,6 +20,7 @@ app/resources/dict/
 
 # whisper.cpp clone and build (scripts/native.sh)
 app/native/.whisper-build/
+app/native/.crisp-build/
 app/native/.notification-headers/
 
 # local builds and profiles

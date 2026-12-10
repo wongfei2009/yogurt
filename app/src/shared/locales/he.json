@@ -1057,5 +1057,7 @@
   "Starts with call": "מתחיל עם השיחה",
   "Don't start automatically": "לא להתחיל אוטומטית",
   "Calendar changed. Start manually.": "האירוע השתנה. יש להתחיל ידנית.",
-  "Couldn't start automatically.": "ההתחלה האוטומטית נכשלה."
+  "Couldn't start automatically.": "ההתחלה האוטומטית נכשלה.",
+  "Transcribes English and Japanese.": "מתמלל אנגלית ויפנית.",
+  "Transcribes Cantonese.": "מתמלל קנטונזית."
 }

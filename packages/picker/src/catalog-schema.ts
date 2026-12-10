@@ -41,6 +41,9 @@ const Asr = z.object({
 /** Parakeet for the languages it covers; languageId is the whisper in `asr` that hears which language a track is in */
 const Parakeet = Asr.extend({ languageId: Id, attribution: z.string().min(1) })
 
+/** Nano and Qwen3-ASR, run by CrispASR's server (a Mac only): each reads only the languages Yogurt lists for it */
+const Crisp = Asr.extend({ attribution: z.string().min(1) })
+
 /** the model that turns text into vectors for meaning search across meetings (EmbeddingGemma); dims: the length Yogurt keeps */
 const Embedding = z.object({
   id: Id, name: z.string().min(1), license: z.string().min(1),
@@ -68,6 +71,8 @@ export const CatalogSchema = z.object({
   parakeet: Parakeet.optional(),
   whisperServer: Binary,
   parakeetServer: Binary.optional(),
+  crisp: z.object({ nano: Crisp.optional(), qwen: Crisp.optional() }).optional(),
+  crispServer: Binary.optional(),
   embedding: Embedding,
   voices: Voices.optional(),
 })
@@ -86,6 +91,7 @@ export function validateCatalog(raw: unknown, allowedLicenses: string[]): { ok: 
   const pk = parsed.data.parakeet
   if (pk && !allowedLicenses.includes(pk.license)) errors.push(`${pk.id}: license ${pk.license} not allowed`)
   if (pk && !parsed.data.asr.some((a) => a.id === pk.languageId)) errors.push(`${pk.id}: languageId ${pk.languageId} is not a speech model in the catalog`)
+  for (const m of Object.values(parsed.data.crisp ?? {})) if (m && !allowedLicenses.includes(m.license)) errors.push(`${m.id}: license ${m.license} not allowed`)
   if (!allowedLicenses.includes(parsed.data.embedding.license)) errors.push(`${parsed.data.embedding.id}: license ${parsed.data.embedding.license} not allowed`)
   const vo = parsed.data.voices
   if (vo && !allowedLicenses.includes(vo.license)) errors.push(`${vo.id}: license ${vo.license} not allowed`)
