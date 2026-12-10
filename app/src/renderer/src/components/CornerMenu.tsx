@@ -122,8 +122,8 @@ export function CornerMenu({ visible, section, recording, go, shortcuts }: { vis
               }}
               finalFocus={destination.current ? false : undefined}>
               {cornerRows.map(id => {
-                const Icon = id === 'github' || id === 'discord' ? null : glyphs[id]
-                const icon = Icon ? <Icon size={15} aria-hidden="true" /> : <span className={'corner-mark ' + id} aria-hidden="true" />
+                const Icon = glyphs[id]
+                const icon = <Icon size={15} aria-hidden="true" />
                 if (id === 'settings' || id === 'trash' || id === 'shortcuts') {
                   return <Menu.Item key={id} label={labels[id]} data-testid={id === 'settings' ? 'settings-open' : id === 'trash' ? 'nav-trash' : 'corner-shortcuts'}
                     aria-current={section === '/' + id ? 'page' : undefined} onClick={() => { destination.current = id; setOpen(false) }}>

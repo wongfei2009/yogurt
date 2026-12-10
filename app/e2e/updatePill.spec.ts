@@ -37,8 +37,7 @@ test('The corner button opens the approved menu by keyboard and offers a ready u
       await button.focus()
       await page.keyboard.press(key)
       await expect(menu.getByRole('menuitem')).toHaveText([
-        /What's new/, 'Star us on GitHub', 'Join Discord', /Keyboard shortcuts/,
-        'Send feedback', /Settings/, /Trash/, 'Restart to update · 9.9.9',
+        /What's new/, /Keyboard shortcuts/, /Settings/, /Trash/, 'Restart to update · 9.9.9',
       ])
       await expect(badge).toBeVisible()
       await expect(tip).toBeHidden()
@@ -46,7 +45,7 @@ test('The corner button opens the approved menu by keyboard and offers a ready u
       await page.keyboard.press('Home')
       await expect(menu.getByRole('menuitem').first()).toBeFocused()
       await page.keyboard.press('ArrowDown')
-      await expect(menu.getByRole('menuitem', { name: 'Star us on GitHub' })).toBeFocused()
+      await expect(menu.getByRole('menuitem', { name: /Keyboard shortcuts/ })).toBeFocused()
       await page.keyboard.press('Escape')
       await expect(menu).toHaveCount(0)
       await expect(button).toBeFocused()
