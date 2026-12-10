@@ -1,5 +1,5 @@
 import { asrCandidates, parakeetKeepsUp, pick, pickAsr, pickBySpeed, speedKey, type Catalog, type CatalogAsr, type Choice, type Hardware } from '@yogurt/picker'
-import { readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { lstatSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { ChecksumError, DiskSpaceError, ensureFile, fileNameFor, isVerified, partialDownloadGB, type DownloadDeps } from './downloader'
@@ -676,6 +676,7 @@ export class SetupController {
   private async startEmbedding(item: Item) {
     const landed = (path: string) => {
       if (this.paths) this.paths = { ...this.paths, embed: path }
+      removeOthers(item.dir, item.fileName)
       for (const l of this.embedListeners) { try { l() } catch (e) { console.error('embedding model listener failed', e) } }
     }
     try { landed(await this.fetch(item)); return } catch (err) { console.warn('the embedding model did not download yet, trying again', err) }
@@ -752,4 +753,21 @@ export class SetupController {
       }
     } finally { this.downloads.delete(path) }
   }
+}
+
+/**
+ * The embedding folder holds the one embedding model: once the catalog's has landed, any other file there is one an
+ * older version downloaded (EmbeddingGemma 300M before EmbeddingGemma 2), never loaded again, so it goes.
+ * Plain files only: a link or folder someone put there is left alone.
+ */
+export function removeOthers(dir: string, keep: string) {
+  try {
+    for (const name of readdirSync(dir)) {
+      if (name === keep || name.startsWith(`${keep}.`)) continue
+      const path = join(dir, name)
+      if (!lstatSync(path).isFile()) continue
+      rmSync(path, { force: true })
+      console.info(`removed ${name}, a model Yogurt no longer uses`)
+    }
+  } catch (e) { console.warn('could not remove older embedding models', e) }
 }

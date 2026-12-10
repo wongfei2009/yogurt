@@ -150,8 +150,24 @@ describe('SetupController', () => {
     rec.release()
     await c.idle()
     expect(rec.asked.indexOf(bigUrl)).toBeGreaterThan(rec.asked.indexOf(embedUrl))
-    expect(c.installed()?.embed).toMatch(/embed[\\/]embeddinggemma-300M-Q8_0\.gguf$/)
+    expect(c.installed()?.embed).toMatch(/embed[\\/]embeddinggemma-2-Q8_0\.gguf$/)
     expect(arrived).toEqual([c.installed()!.embed])
+  })
+
+  it('once the embedding model is in, the one an older version downloaded is removed, and nothing else', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'yogurt-setup-'))
+    const embed = join(root, 'embed')
+    mkdirSync(join(embed, 'kept-folder'), { recursive: true })
+    for (const f of ['embeddinggemma-300M-Q8_0.gguf', 'embeddinggemma-300M-Q8_0.gguf.ok']) writeFileSync(join(embed, f), 'old')
+    const c = new SetupController({ getHardware: async () => m1max, getCatalog: async () => catalog, modelsDir: root, download: recorder().deps, sha256Override: 'FAKE', retryDelaysMs: [0] })
+    await c.start()
+    await c.idle()
+    expect(c.installed()?.embed).toMatch(/embeddinggemma-2-Q8_0\.gguf$/)
+    expect(existsSync(c.installed()!.embed!)).toBe(true)
+    expect(existsSync(c.installed()!.embed! + '.ok')).toBe(true)
+    expect(existsSync(join(embed, 'embeddinggemma-300M-Q8_0.gguf'))).toBe(false)
+    expect(existsSync(join(embed, 'embeddinggemma-300M-Q8_0.gguf.ok'))).toBe(false)
+    expect(existsSync(join(embed, 'kept-folder'))).toBe(true)
   })
 
   it('an embedding model that fails keeps being tried, and the bigger notes model does not wait for it', async () => {
