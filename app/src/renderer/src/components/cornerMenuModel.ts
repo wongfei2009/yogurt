@@ -2,7 +2,7 @@ import { projectRepository, projectWebsite } from '../../../shared/project'
 import type { UpdateStatus } from '../../../shared/types'
 
 /** Top to bottom. The corner button sits below the last item. */
-export const cornerRows = ['news', 'shortcuts', 'settings', 'trash'] as const
+export const cornerRows = ['shortcuts', 'settings', 'trash'] as const
 export const cornerLinks = {
   news: projectWebsite + '/updates',
   github: projectRepository,
